@@ -28,6 +28,8 @@
             --play: #289F64;          /* color del botón de play */
             --panel-w: 360px;         /* ancho del panel derecho */
             --player-h: 100px;        /* alto del reproductor (se ajusta solo) */
+            --top-h: 64px;            /* alto de la barra de arriba (buscador) */
+            --vol: 100%;
         }
 
         * { -webkit-tap-highlight-color: transparent; }
@@ -46,6 +48,7 @@
             font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
             margin: 0;
             padding-bottom: 130px;
+            padding-top: var(--top-h);
             min-height: 100vh;
             overflow-x: hidden;
             -webkit-font-smoothing: antialiased;
@@ -94,7 +97,7 @@
         }
 
         header {
-            padding: 50px 40px 20px;
+            padding: 30px 40px 20px;
             background: linear-gradient(to bottom, rgba(0,77,9,0.3), transparent);
             animation: fadeIn 0.8s ease both;
         }
@@ -182,9 +185,9 @@
 
         /* ---------- VISTA ÁLBUM ---------- */
         .vista {
-            display: block; position: fixed; inset: 0;
+            display: block; position: fixed; inset: var(--top-h) 0 0 0;
             background: rgba(0,0,0,0.86); z-index: 100;
-            overflow-y: auto; padding: 60px 40px 160px;
+            overflow-y: auto; padding: 30px 40px 160px;
             opacity: 0; visibility: hidden; pointer-events: none;
             transition: opacity 0.35s ease, visibility 0.35s;
             overscroll-behavior: contain;
@@ -425,7 +428,98 @@
         #pi-letra { white-space: pre-wrap; line-height: 1.7; font-size: 0.95rem; color: #ddd; word-break: break-word; }
         #pi-letra.vacia { color: var(--texto-sec); font-style: italic; }
 
-        .p-extra { width: 30%; display: flex; justify-content: flex-end; }
+        .p-extra { width: 30%; display: flex; justify-content: flex-end; align-items: center; gap: 16px; }
+
+        /* ---------- BARRA DE ARRIBA + BUSCADOR (estilo Spotify) ---------- */
+        #topbar {
+            position: fixed; top: 0; left: 0; right: 0; height: var(--top-h);
+            display: flex; align-items: center; gap: 12px; padding: 0 24px; box-sizing: border-box;
+            background: rgba(10,10,10,0.94); border-bottom: 1px solid rgba(255,255,255,0.05);
+            z-index: 800; transition: right 0.45s var(--ease);
+            animation: fadeIn 0.6s ease both;
+        }
+        @media (min-width: 900px) { body.panel-open #topbar { right: var(--panel-w); } }
+
+        .tb-btn {
+            width: 44px; height: 44px; border-radius: 50%; border: none; flex-shrink: 0;
+            background: rgba(255,255,255,0.07); color: #fff; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            transition: background 0.2s, transform 0.2s var(--ease);
+        }
+        .tb-btn:hover { background: rgba(255,255,255,0.14); transform: scale(1.05); }
+
+        .buscador { position: relative; flex: 1; max-width: 520px; margin: 0 auto; }
+        .busq-caja {
+            display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px;
+            background: rgba(255,255,255,0.07); border-radius: 50px; border: 2px solid transparent;
+            transition: background 0.2s, border-color 0.2s;
+        }
+        .busq-caja:hover { background: rgba(255,255,255,0.11); }
+        .buscador.abierto .busq-caja, .busq-caja:focus-within { background: rgba(255,255,255,0.11); border-color: rgba(255,255,255,0.85); }
+        .busq-caja > svg { color: var(--texto-sec); flex-shrink: 0; }
+        #busqueda {
+            flex: 1; min-width: 0; background: none; border: none; outline: none;
+            color: #fff; font: inherit; font-size: 0.95rem;
+        }
+        #busqueda::placeholder { color: var(--texto-sec); }
+        #busqueda::-webkit-search-cancel-button { display: none; }
+        .busq-x { background: none; border: none; color: var(--texto-sec); cursor: pointer; display: flex; padding: 2px; border-radius: 50%; }
+        .busq-x:hover { color: #fff; }
+        .busq-x[hidden] { display: none; }
+
+        .busq-drop {
+            position: absolute; top: calc(100% + 8px); left: 0; right: 0;
+            background: #1e1e1e; border-radius: 12px; padding: 10px 6px;
+            box-shadow: 0 18px 40px rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.06);
+            max-height: calc(100vh - var(--top-h) - var(--player-h) - 30px); overflow-y: auto;
+            opacity: 0; translate: 0 -6px; visibility: hidden;
+            transition: opacity 0.18s ease, translate 0.25s var(--ease), visibility 0.18s;
+            scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.18) transparent;
+        }
+        .buscador.abierto .busq-drop { opacity: 1; translate: 0 0; visibility: visible; }
+
+        .busq-sec { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 8px; }
+        .busq-sec h4 { margin: 0; font-size: 0.95rem; }
+        .busq-borrar { background: none; border: none; color: var(--texto-sec); cursor: pointer; font: inherit; font-size: 0.8rem; font-weight: 700; }
+        .busq-borrar:hover { color: #fff; text-decoration: underline; }
+
+        /* Recientes: se ven 3 y el resto se scrollea hacia abajo */
+        .busq-recientes { max-height: calc(3 * 56px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.18) transparent; overscroll-behavior: contain; }
+
+        .busq-item {
+            display: flex; align-items: center; gap: 12px; height: 56px; box-sizing: border-box;
+            padding: 8px 10px; border-radius: 8px; cursor: pointer; transition: background 0.15s;
+        }
+        .busq-item:hover, .busq-item.sel { background: rgba(255,255,255,0.1); }
+        .busq-item img { width: 40px; height: 40px; border-radius: 4px; object-fit: cover; flex-shrink: 0; background: rgba(255,255,255,0.05); }
+        .busq-item.redondo img { border-radius: 50%; }
+        .busq-txt { flex: 1; min-width: 0; }
+        .busq-tit { font-weight: 600; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .busq-sub { color: var(--texto-sec); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+        .busq-item.sonando .busq-tit { color: var(--play); }
+        .busq-item.no-disp { opacity: 0.45; cursor: not-allowed; }
+        .busq-item.shake { animation: shake 0.35s ease; }
+        .busq-quitar { background: none; border: none; color: var(--texto-sec); cursor: pointer; display: flex; padding: 4px; border-radius: 50%; opacity: 0; transition: opacity 0.15s; }
+        .busq-item:hover .busq-quitar, .busq-item.sel .busq-quitar { opacity: 1; }
+        .busq-quitar:hover { color: #fff; background: rgba(255,255,255,0.1); }
+        .busq-vacio { color: var(--texto-sec); font-size: 0.88rem; padding: 14px 12px; text-align: center; }
+        .busq-grupo + .busq-grupo { margin-top: 6px; border-top: 1px solid rgba(255,255,255,0.06); padding-top: 6px; }
+        .busq-drop mark { background: none; color: var(--play); font-weight: 800; }
+
+        /* ---------- VOLUMEN ---------- */
+        .vol { display: flex; align-items: center; gap: 8px; }
+        #vol-bar {
+            -webkit-appearance: none; appearance: none; width: 100px; height: 4px; margin: 0; cursor: pointer; outline: none;
+            border-radius: 3px;
+            background: linear-gradient(to right, #fff var(--vol), rgba(255,255,255,0.18) var(--vol));
+        }
+        .vol:hover #vol-bar { background: linear-gradient(to right, var(--play) var(--vol), rgba(255,255,255,0.18) var(--vol)); }
+        #vol-bar::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: none; opacity: 0; transition: opacity 0.15s; }
+        #vol-bar::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: none; opacity: 0; transition: opacity 0.15s; }
+        .vol:hover #vol-bar::-webkit-slider-thumb { opacity: 1; }
+        .vol:hover #vol-bar::-moz-range-thumb { opacity: 1; }
+        #btn-vol .ic-v { display: none; }
+        #btn-vol[data-nivel="0"] .v0, #btn-vol[data-nivel="1"] .v1, #btn-vol[data-nivel="2"] .v2, #btn-vol[data-nivel="3"] .v3 { display: block; }
 
         audio { display: none; }
         /* Reproductor de SoundCloud: existe pero no se ve */
@@ -446,7 +540,9 @@
             #alb-tit { font-size: 2.2rem; }
             .player { padding: 12px 18px 14px; }
             .p-info { width: auto; flex: 1; }
-            .p-extra { width: auto; margin-left: 12px; }
+            .p-extra { width: auto; margin-left: 12px; gap: 10px; }
+            #vol-bar { display: none; }
+            #topbar { padding: 0 12px; gap: 8px; }
             #panel-info { width: 100%; }
         }
 
@@ -459,6 +555,22 @@
 <body class="is-paused">
 
     <div id="bg-album-blur"></div>
+
+    <div id="topbar">
+        <button class="tb-btn" id="btn-home" onclick="irInicio()" title="Inicio">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></svg>
+        </button>
+        <div class="buscador" id="buscador">
+            <div class="busq-caja">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M10 3a7 7 0 0 1 5.6 11.2l5.1 5.1-1.4 1.4-5.1-5.1A7 7 0 1 1 10 3m0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10"/></svg>
+                <input id="busqueda" type="search" placeholder="¿Qué querés escuchar?" autocomplete="off" spellcheck="false" aria-label="Buscar canciones o artistas">
+                <button class="busq-x" id="busq-limpiar" title="Borrar" hidden>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>
+                </button>
+            </div>
+            <div class="busq-drop" id="busq-drop"></div>
+        </div>
+    </div>
 
     <div id="main-view">
         <header>
@@ -551,6 +663,15 @@
                 <button class="control-btn" id="btn-panel" onclick="togglePanel()" title="Letra e info">
                     <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 5h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14-8h4v2h-2v8.5a2.5 2.5 0 1 1-2-2.45z"/></svg>
                 </button>
+                <div class="vol">
+                    <button class="control-btn" id="btn-vol" onclick="toggleMute()" title="Silenciar" data-nivel="3">
+                        <svg class="ic-v v0" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9zm13.6 3 2.7-2.7-1.4-1.4-2.7 2.7-2.7-2.7-1.4 1.4 2.7 2.7-2.7 2.7 1.4 1.4 2.7-2.7 2.7 2.7 1.4-1.4z"/></svg>
+                        <svg class="ic-v v1" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9z"/></svg>
+                        <svg class="ic-v v2" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4"/></svg>
+                        <svg class="ic-v v3" viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4M14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6"/></svg>
+                    </button>
+                    <input type="range" id="vol-bar" min="0" max="1" step="0.01" value="1" aria-label="Volumen">
+                </div>
             </div>
         </div>
 
@@ -871,7 +992,7 @@
 
                 sc = SC.Widget(f);
                 const E = SC.Widget.Events;
-                sc.bind(E.READY, () => res());
+                sc.bind(E.READY, () => { aplicarVolumen(); res(); });
                 sc.bind(E.PLAY, () => {
                     if (modo !== 'sc') { sc.pause(); return; }
                     scSonando = true; scT = performance.now();
@@ -917,6 +1038,7 @@
                 callback: () => {
                     if (token !== scToken || modo !== 'sc') return;
                     leerDuracionSC();
+                    aplicarVolumen();
                     sc.play();
                     // Si la canción no tiene letra en el Sheets, se usa la descripción de SoundCloud
                     if (!letraActual) sc.getCurrentSound(snd => {
@@ -1262,6 +1384,9 @@
         function formatTime(s) { if (!isFinite(s)) return '0:00'; const m = Math.floor(s/60); const ss = Math.floor(s%60); return `${m}:${ss<10?'0':''}${ss}`; }
 
         window.addEventListener('keydown', (e) => {
+            const escribiendo = e.target.closest && e.target.closest('input[type="search"], input[type="text"], textarea, [contenteditable]');
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('busqueda').focus(); return; }
+            if (escribiendo) return;   // el buscador maneja sus propias teclas
             if (e.code === "Space" && !e.repeat) { e.preventDefault(); togglePlay(); }
             if (e.key === "Escape") {
                 if (vista.classList.contains('open')) cerrarAlbum();
@@ -1357,6 +1482,242 @@
             vistaArt.classList.remove('open');
             vistaArt.setAttribute('aria-hidden', 'true');
             actualizarScroll();
+        }
+
+        // =====================================================================
+        //  VOLUMEN
+        // =====================================================================
+        const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
+        const cargar = (k, def) => { try { const v = localStorage.getItem(k); return v === null ? def : JSON.parse(v); } catch (_) { return def; } };
+
+        const volBar = $('vol-bar');
+        let volumen = Math.min(1, Math.max(0, +cargar('bondiolas_volumen', 1) || 0));
+        let muteado = false;
+        let volAntes = volumen || 0.5;
+
+        function aplicarVolumen() {
+            const v = muteado ? 0 : volumen;
+            audio.volume = v;
+            if (sc) { try { sc.setVolume(Math.round(v * 100)); } catch (_) {} }
+            volBar.value = v;
+            volBar.style.setProperty('--vol', v * 100 + '%');
+            const btn = $('btn-vol');
+            btn.dataset.nivel = v === 0 ? 0 : v < 0.34 ? 1 : v < 0.67 ? 2 : 3;
+            btn.title = v === 0 ? 'Activar sonido' : 'Silenciar';
+        }
+        volBar.addEventListener('input', () => {
+            volumen = +volBar.value;
+            muteado = false;
+            if (volumen > 0) volAntes = volumen;
+            aplicarVolumen();
+        });
+        volBar.addEventListener('change', () => guardar('bondiolas_volumen', volumen));
+        // La ruedita del mouse sobre el volumen también lo sube y baja
+        document.querySelector('.vol').addEventListener('wheel', e => {
+            e.preventDefault();
+            volumen = Math.min(1, Math.max(0, (muteado ? 0 : volumen) + (e.deltaY < 0 ? 0.05 : -0.05)));
+            muteado = false;
+            if (volumen > 0) volAntes = volumen;
+            aplicarVolumen();
+            guardar('bondiolas_volumen', volumen);
+        }, { passive: false });
+        function toggleMute() {
+            if (muteado || volumen === 0) { muteado = false; if (volumen === 0) volumen = volAntes || 0.5; }
+            else muteado = true;
+            aplicarVolumen();
+        }
+        aplicarVolumen();
+
+        // =====================================================================
+        //  BUSCADOR (canciones, artistas y álbumes) + BÚSQUEDAS RECIENTES
+        // =====================================================================
+        const inpBusq = $('busqueda');
+        const buscador = $('buscador');
+        const drop = $('busq-drop');
+        let recientes = cargar('bondiolas_recientes', []);
+        if (!Array.isArray(recientes)) recientes = [];
+        let itemsDrop = [];      // lo que se está mostrando, para manejarlo con el teclado
+        let selDrop = -1;
+
+        const albumPorId = id => albumes.find(a => a[0].trim() == String(id).trim());
+        const tapaAlbum = (alb, ancho = 120) => (alb && limpiar(alb[3], false, ancho)) || PLACEHOLDER;
+
+        // Resalta lo que coincide con la búsqueda
+        function resaltar(texto, q) {
+            const t = String(texto || '');
+            if (!q) return esc(t);
+            const n = normTxt(t), i = n.indexOf(q);
+            if (i === -1) return esc(t);
+            return esc(t.slice(0, i)) + '<mark>' + esc(t.slice(i, i + q.length)) + '</mark>' + esc(t.slice(i + q.length));
+        }
+
+        // Qué tan bien coincide (más bajo = mejor; -1 = no coincide)
+        function puntaje(texto, q) {
+            const t = normTxt(texto);
+            if (!q || !t) return -1;
+            if (t === q) return 0;
+            if (t.startsWith(q)) return 1;
+            if (t.split(/[\s\-_.,()]+/).some(w => w.startsWith(q))) return 2;
+            if (t.includes(q)) return 3;
+            return -1;
+        }
+
+        function buscar(q) {
+            const res = { artistas: [], albumes: [], canciones: [] };
+            [...artistas.values()].forEach(ar => { const p = puntaje(ar.nombre, q); if (p >= 0) res.artistas.push({ p, ar }); });
+            albumes.forEach(alb => { const p = puntaje(alb[1], q); if (p >= 0) res.albumes.push({ p, alb }); });
+            canciones.forEach(c => {
+                const alb = albumPorId(c[0]);
+                if (!alb) return;
+                let p = puntaje(c[1], q);
+                if (p < 0 && partirArtistas(alb[2]).some(n => puntaje(n, q) >= 0 && puntaje(n, q) <= 2)) p = 4;   // también por artista
+                if (p >= 0) res.canciones.push({ p: p + (urlDe(c) ? 0 : 0.5), c, alb });
+            });
+            const orden = (a, b) => a.p - b.p;
+            res.artistas = res.artistas.sort(orden).slice(0, 4);
+            res.albumes = res.albumes.sort(orden).slice(0, 4);
+            res.canciones = res.canciones.sort(orden).slice(0, 8);
+            return res;
+        }
+
+        // --- Filas de la lista ---
+        const btnQuitar = `<button class="busq-quitar" title="Quitar de recientes"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg></button>`;
+
+        function filaCancion(c, alb, q, reciente) {
+            const sonando = reproduciendo && reproduciendo.alb === alb && reproduciendo.cans[reproduciendo.i] === c;
+            return { html: `<div class="busq-item${sonando ? ' sonando' : ''}${urlDe(c) ? '' : ' no-disp'}">
+                    <img src="${esc(tapaAlbum(alb))}" alt="" loading="lazy" decoding="async">
+                    <div class="busq-txt"><div class="busq-tit">${resaltar(c[1], q)}</div><div class="busq-sub">Canción · ${esc(alb[2])}</div></div>
+                    ${reciente ? btnQuitar : ''}</div>`,
+                rec: { t: 'c', a: alb[0].trim(), n: c[1] },
+                accion: el => {
+                    if (!urlDe(c)) { reanimar(el, 'shake'); return false; }
+                    const cs = cancionesDe(alb);
+                    reproducirCancion(alb, cs, cs.indexOf(c));
+                } };
+        }
+        function filaArtista(ar, q, reciente) {
+            return { html: `<div class="busq-item redondo">
+                    <img src="${esc(tapaAlbum(ar.albumes[0]))}" alt="" loading="lazy" decoding="async">
+                    <div class="busq-txt"><div class="busq-tit">${resaltar(ar.nombre, q)}</div><div class="busq-sub">Artista</div></div>
+                    ${reciente ? btnQuitar : ''}</div>`,
+                rec: { t: 'ar', n: ar.nombre },
+                accion: () => verArtista(ar.nombre) };
+        }
+        function filaAlbum(alb, q, reciente) {
+            return { html: `<div class="busq-item">
+                    <img src="${esc(tapaAlbum(alb))}" alt="" loading="lazy" decoding="async">
+                    <div class="busq-txt"><div class="busq-tit">${resaltar(alb[1], q)}</div><div class="busq-sub">Álbum · ${esc(alb[2])}</div></div>
+                    ${reciente ? btnQuitar : ''}</div>`,
+                rec: { t: 'al', a: alb[0].trim() },
+                accion: () => verAlbum(alb[0].trim()) };
+        }
+
+        // Convierte una búsqueda reciente guardada en una fila (si todavía existe en el Sheets)
+        function filaDeReciente(r) {
+            if (r.t === 'c') {
+                const alb = albumPorId(r.a);
+                const c = alb && cancionesDe(alb).find(x => x[1] === r.n);
+                return c ? filaCancion(c, alb, '', true) : null;
+            }
+            if (r.t === 'ar') { const ar = artistas.get(normArt(r.n)); return ar ? filaArtista(ar, '', true) : null; }
+            if (r.t === 'al') { const alb = albumPorId(r.a); return alb ? filaAlbum(alb, '', true) : null; }
+            return null;
+        }
+
+        const mismaRec = (a, b) => a.t === b.t && a.a === b.a && a.n === b.n;
+        function agregarReciente(rec) {
+            recientes = [rec, ...recientes.filter(r => !mismaRec(r, rec))].slice(0, 30);
+            guardar('bondiolas_recientes', recientes);
+        }
+
+        function pintarDrop() {
+            const q = normTxt(inpBusq.value);
+            itemsDrop = []; selDrop = -1;
+            let html = '';
+            const agregar = (fila, extraAttr = '') => {
+                itemsDrop.push(fila);
+                return fila.html.replace('<div class="busq-item', `<div data-n="${itemsDrop.length - 1}"${extraAttr} class="busq-item`);
+            };
+
+            if (!q) {
+                const filas = recientes.map(r => ({ r, f: filaDeReciente(r) })).filter(x => x.f);
+                if (!filas.length) html = '<div class="busq-vacio">Buscá canciones, artistas o álbumes</div>';
+                else html = `<div class="busq-sec"><h4>Búsquedas recientes</h4><button class="busq-borrar" id="busq-borrar">Borrar todo</button></div>
+                    <div class="busq-recientes">${filas.map(x => agregar(x.f, ` data-rec="${recientes.indexOf(x.r)}"`)).join('')}</div>`;
+            } else {
+                const res = buscar(q);
+                const grupo = (titulo, filas) => filas.length ? `<div class="busq-grupo"><div class="busq-sec"><h4>${titulo}</h4></div>${filas.map(f => agregar(f)).join('')}</div>` : '';
+                // Como Spotify: primero lo que mejor coincide (si buscás un artista, aparece arriba)
+                const mejor = l => l.length ? l[0].p : 99;
+                const grupos = [
+                    { p: mejor(res.canciones), html: () => grupo('Canciones', res.canciones.map(x => filaCancion(x.c, x.alb, q))) },
+                    { p: mejor(res.artistas) - 0.1, html: () => grupo('Artistas', res.artistas.map(x => filaArtista(x.ar, q))) },
+                    { p: mejor(res.albumes) + 0.1, html: () => grupo('Álbumes', res.albumes.map(x => filaAlbum(x.alb, q))) },
+                ].sort((a, b) => a.p - b.p);
+                html = grupos.map(g => g.html()).join('');
+                if (!html) html = `<div class="busq-vacio">No se encontró nada para “${esc(inpBusq.value.trim())}”</div>`;
+            }
+            drop.innerHTML = html;
+            $('busq-limpiar').hidden = !inpBusq.value;
+        }
+
+        function abrirBusqueda()  { pintarDrop(); buscador.classList.add('abierto'); }
+        function cerrarBusqueda() { buscador.classList.remove('abierto'); selDrop = -1; }
+
+        function elegir(n) {
+            const fila = itemsDrop[n];
+            if (!fila) return;
+            const el = drop.querySelector(`[data-n="${n}"]`);
+            if (fila.accion(el) === false) return;
+            agregarReciente(fila.rec);
+            cerrarBusqueda();
+            inpBusq.blur();
+        }
+
+        function marcarSel(n) {
+            const els = drop.querySelectorAll('.busq-item');
+            if (!els.length) return;
+            selDrop = (n + els.length) % els.length;
+            els.forEach((el, i) => el.classList.toggle('sel', i === selDrop));
+            els[selDrop].scrollIntoView({ block: 'nearest' });
+        }
+
+        let busqRaf = 0;
+        inpBusq.addEventListener('input', () => { cancelAnimationFrame(busqRaf); busqRaf = requestAnimationFrame(() => { pintarDrop(); buscador.classList.add('abierto'); }); });
+        inpBusq.addEventListener('focus', abrirBusqueda);
+        inpBusq.addEventListener('keydown', e => {
+            if (e.key === 'ArrowDown') { e.preventDefault(); marcarSel(selDrop + 1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); marcarSel(selDrop - 1); }
+            else if (e.key === 'Enter') { e.preventDefault(); elegir(selDrop >= 0 ? selDrop : 0); }
+            else if (e.key === 'Escape') { if (inpBusq.value) { inpBusq.value = ''; pintarDrop(); } else { cerrarBusqueda(); inpBusq.blur(); } }
+        });
+        $('busq-limpiar').addEventListener('click', () => { inpBusq.value = ''; pintarDrop(); inpBusq.focus(); });
+
+        // mousedown en vez de click: así el campo no pierde el foco antes de tiempo
+        drop.addEventListener('mousedown', e => e.preventDefault());
+        drop.addEventListener('click', e => {
+            if (e.target.closest('#busq-borrar')) { recientes = []; guardar('bondiolas_recientes', recientes); pintarDrop(); return; }
+            const item = e.target.closest('.busq-item');
+            if (!item) return;
+            if (e.target.closest('.busq-quitar')) {
+                recientes.splice(+item.dataset.rec, 1);
+                guardar('bondiolas_recientes', recientes);
+                const scroll = drop.querySelector('.busq-recientes')?.scrollTop || 0;
+                pintarDrop();
+                const lista = drop.querySelector('.busq-recientes'); if (lista) lista.scrollTop = scroll;
+                return;
+            }
+            elegir(+item.dataset.n);
+        });
+        // Click afuera: se cierra
+        document.addEventListener('mousedown', e => { if (!buscador.contains(e.target)) cerrarBusqueda(); });
+
+        // Botón de inicio: cierra álbum / perfil y vuelve arriba
+        function irInicio() {
+            if (vista.classList.contains('open')) cerrarAlbum();
+            if (vistaArt.classList.contains('open')) cerrarArtista();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
         // Si la pestaña no se ve, se frenan las animaciones decorativas (ahorra batería y CPU)
