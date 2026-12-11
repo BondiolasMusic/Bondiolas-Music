@@ -529,6 +529,14 @@
             font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
             animation: pop 0.4s var(--ease) both; pointer-events: none;
         }
+        .nota-cancion {
+            flex-shrink: 0; margin-left: 12px; min-width: 32px; padding: 3px 7px; box-sizing: border-box; text-align: center;
+            border-radius: 6px; font-weight: 800; font-size: 0.78rem; font-variant-numeric: tabular-nums;
+            animation: pop 0.35s var(--ease) both;
+        }
+        #pi-nota { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 0.82rem; color: var(--texto-sec); }
+        #pi-nota[hidden] { display: none; }
+        #pi-nota b { padding: 3px 9px; border-radius: 6px; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
         .alb-nota {
             display: inline-flex; align-items: center; gap: 10px; margin-top: 16px;
             text-decoration: none; color: var(--texto); font-size: 0.9rem;
@@ -642,6 +650,7 @@
                 <h3 id="pi-tit"></h3>
                 <div id="pi-art" class="pi-art"></div>
                 <div class="pi-alb">Álbum · <span id="pi-alb" class="pi-alb-link"></span></div>
+                <div id="pi-nota" hidden></div>
                 <a id="pi-sc" class="pi-sc" target="_blank" rel="noopener" hidden>
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                     Escuchar en SoundCloud
@@ -1204,6 +1213,8 @@
             const albEl = $('pi-alb');
             albEl.innerText = alb ? alb[1] : '—';
             albEl.dataset.id = alb ? alb[0].trim() : '';
+            infoActual = { alb, t };
+            pintarNotaPanel();
 
             const scBtn = $('pi-sc');
             if (esSoundCloud(url)) { scBtn.href = url; scBtn.hidden = false; }
@@ -1449,6 +1460,7 @@
                     <div class="song-item${esActiva(c) ? ' active' : ''}${urlDe(c) ? '' : ' no-disp'}" data-i="${i}" style="--i:${Math.min(i, 20)}"${urlDe(c) ? '' : ' title="No disponible para escuchar"'}>
                         <div class="song-num"><span class="num-txt">${i+1}</span><span class="eq"><span></span><span></span><span></span></span></div>
                         <div style="flex:1; min-width:0;"><b>${esc(c[1])}</b><br><small>${artistasHTML(alb[2])}</small></div>
+                        ${notaCancionHTML(alb, c[1])}
                         ${urlDe(c) ? '' : '<svg class="icon-no-disp" viewBox="0 0 24 24" width="20" height="20" aria-label="No disponible"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M5.6 5.6l12.8 12.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>'}
                     </div>`).join('')
                 : '<div class="estado-msg">Este álbum todavía no tiene canciones.</div>';
@@ -1763,6 +1775,35 @@
 
         let colSalles = -1;
         let notasSalles = cargar('bondiolas_salles', {});   // idÁlbum -> { id, nota, n } (guardado para mostrarlo al instante)
+        let notasCanciones = cargar('bondiolas_salles_canciones', {});   // "idÁlbum|Título" -> { nota, n }
+        if (!notasCanciones || typeof notasCanciones !== 'object') notasCanciones = {};
+        let infoActual = null;   // canción que muestra el panel derecho
+
+        const claveCancion = (alb, titulo) => `${String(alb[0]).trim()}|${String(titulo || '').trim()}`;
+        function notaCancionHTML(alb, titulo) {
+            const x = alb && notasCanciones[claveCancion(alb, titulo)];
+            return x && x.nota != null ? `<span class="nota-cancion" style="${colorNota(x.nota)}" title="Puntuación en Salles Graph (${x.n} ${x.n === 1 ? 'nota' : 'notas'})">${fmtNota(x.nota)}</span>` : '';
+        }
+        function pintarNotaPanel() {
+            const el = $('pi-nota');
+            const x = infoActual && infoActual.alb && notasCanciones[claveCancion(infoActual.alb, infoActual.t)];
+            if (!x || x.nota == null) { el.hidden = true; return; }
+            el.innerHTML = `<b style="${colorNota(x.nota)}">${fmtNota(x.nota)}</b>Salles Graph · ${x.n} ${x.n === 1 ? 'nota' : 'notas'}`;
+            el.hidden = false;
+        }
+        // Agrega / actualiza la nota en cada canción de la lista del álbum abierto
+        function pintarNotasCanciones() {
+            if (!albumActual) return;
+            lista.querySelectorAll('.song-item').forEach(row => {
+                const c = albumActual.cans[+row.dataset.i];
+                if (!c) return;
+                const viejo = row.querySelector('.nota-cancion');
+                const nuevo = notaCancionHTML(albumActual.alb, c[1]);
+                if (viejo && viejo.outerHTML === nuevo) return;
+                if (viejo) viejo.remove();
+                if (nuevo) { const icono = row.querySelector('.icon-no-disp'); icono ? icono.insertAdjacentHTML('beforebegin', nuevo) : row.insertAdjacentHTML('beforeend', nuevo); }
+            });
+        }
         if (!notasSalles || typeof notasSalles !== 'object') notasSalles = {};
 
         function notaHTML(idAlb) {
@@ -1789,7 +1830,8 @@
                 if (viejo) viejo.remove();
                 if (nuevo) cover.insertAdjacentHTML('afterbegin', nuevo);
             });
-            if (vista.classList.contains('open') && albumActual) pintarNotaAlbum(albumActual.alb);
+            if (vista.classList.contains('open') && albumActual) { pintarNotaAlbum(albumActual.alb); pintarNotasCanciones(); }
+            pintarNotaPanel();
         }
 
         // --- Lectura de Firestore por REST (sin cargar la librería de Firebase: más liviano) ---
@@ -1847,6 +1889,34 @@
             return vals.length ? { nota: vals.reduce((a, b) => a + b, 0) / vals.length, n: personas } : null;
         }
 
+        // Nota de cada canción: en Salles Graph las canciones son los "episodios" del álbum.
+        // Se relacionan por nombre; si no coincide y el álbum tiene la misma cantidad de canciones, por orden.
+        function notasDeCanciones(alb, it, ratings, destino) {
+            if (it.type !== 'serie') return;
+            const slots = sgFitSlots(sgParseSlots(it), it.seasons || []).flat();
+            const nombre = sl => normTxt(it.eps && it.eps[sl] && it.eps[sl].name);
+            const cans = cancionesDe(alb);
+            // 1) por nombre
+            const asignado = new Map(), usados = new Set();
+            cans.forEach(c => {
+                const n = normTxt(c[1]);
+                const slot = n ? slots.find(sl => !usados.has(sl) && nombre(sl) === n) : null;
+                if (slot) { asignado.set(c, slot); usados.add(slot); }
+            });
+            // 2) las que quedaron sin pareja, por orden (solo si el álbum tiene la misma cantidad de canciones)
+            if (cans.length === slots.length) {
+                const libres = slots.filter(sl => !usados.has(sl));
+                cans.filter(c => !asignado.has(c)).forEach((c, i) => { if (libres[i]) asignado.set(c, libres[i]); });
+            }
+            cans.forEach(c => {
+                const slot = asignado.get(c);
+                if (!slot) return;
+                const k = `${it.id}_${slot}`;
+                const vals = ratings.map(r => (r.scores || {})[k]).filter(v => typeof v === 'number');
+                if (vals.length) destino[claveCancion(alb, c[1])] = { nota: vals.reduce((a, b) => a + b, 0) / vals.length, n: vals.length };
+            });
+        }
+
         // Busca la obra de cada álbum: por la columna "Salles" (si existe) o por el nombre
         function obraDeAlbum(alb, items, porTitulo) {
             const manual = colSalles >= 0 ? String(alb[colSalles] || '').trim() : '';
@@ -1863,21 +1933,24 @@
             pintarNotasSalles();   // primero lo guardado (instantáneo)
             try {
                 const [items, ratings] = await Promise.all([
-                    fsColeccion('items', ['title', 'type', 'cat', 'seasons', 'slots']),
+                    fsColeccion('items', ['title', 'type', 'cat', 'seasons', 'slots', 'eps']),
                     fsColeccion('ratings', ['scores'])
                 ]);
                 const porTitulo = new Map();
                 items.forEach(i => { const k = normTxt(i.title); if (!porTitulo.has(k)) porTitulo.set(k, []); porTitulo.get(k).push(i); });
 
-                const nuevas = {};
+                const nuevas = {}, nuevasCanc = {};
                 albumes.forEach(alb => {
                     const it = obraDeAlbum(alb, items, porTitulo);
                     if (!it) return;
                     const p = sgPromedio(it, ratings);
+                    notasDeCanciones(alb, it, ratings, nuevasCanc);
                     if (p) nuevas[alb[0].trim()] = { id: it.id, nota: p.nota, n: p.n };
                 });
                 notasSalles = nuevas;
                 guardar('bondiolas_salles', notasSalles);
+                notasCanciones = nuevasCanc;
+                guardar('bondiolas_salles_canciones', notasCanciones);
                 pintarNotasSalles();
                 const sinObra = albumes.filter(a => !nuevas[a[0].trim()]).map(a => a[1]);
                 console.info(`[Bondiolas] Salles Graph: ${items.length} obras y ${ratings.length} usuarios leídos · columna "Salles": ${colSalles >= 0 ? colSalles + 1 : 'no encontrada'} · ${Object.keys(nuevas).length} álbumes con puntuación. Sin puntuación o sin obra: ${sinObra.length}`, sinObra);
