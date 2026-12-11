@@ -1803,15 +1803,28 @@
             if ('mapValue' in v) { const o = {}; for (const [k, x] of Object.entries(v.mapValue.fields || {})) o[k] = fsValor(x); return o; }
             return null;
         }
+        // Se pide primero SIN la clave de Firebase (la clave de Salles Graph puede estar limitada a su propia página
+        // y Google rechazaría el pedido desde bondiolasmusic.github.io). Si falla, se reintenta con la clave.
+        let sgConClave = false;
+        async function fsPagina(col, campos, token) {
+            const base = `https://firestore.googleapis.com/v1/projects/${SALLES.proyecto}/databases/(default)/documents/${col}?pageSize=300`
+                + campos.map(c => '&mask.fieldPaths=' + encodeURIComponent(c)).join('')
+                + (token ? '&pageToken=' + encodeURIComponent(token) : '');
+            const intentos = sgConClave ? [true] : [false, true];
+            let ultimoError = null;
+            for (const conClave of intentos) {
+                try {
+                    const r = await fetch(base + (conClave ? '&key=' + SALLES.key : ''));
+                    if (r.ok) { sgConClave = conClave; return await r.json(); }
+                    ultimoError = new Error(`Salles Graph (${col}) respondió ${r.status}${conClave ? ' con clave' : ' sin clave'}: ${(await r.text()).slice(0, 300)}`);
+                } catch (e) { ultimoError = e; }
+            }
+            throw ultimoError;
+        }
         async function fsColeccion(col, campos) {
             const out = []; let token = '';
             do {
-                const url = `https://firestore.googleapis.com/v1/projects/${SALLES.proyecto}/databases/(default)/documents/${col}?key=${SALLES.key}&pageSize=300`
-                    + campos.map(c => '&mask.fieldPaths=' + encodeURIComponent(c)).join('')
-                    + (token ? '&pageToken=' + encodeURIComponent(token) : '');
-                const r = await fetch(url);
-                if (!r.ok) throw new Error(`Salles Graph (${col}): ${r.status}`);
-                const j = await r.json();
+                const j = await fsPagina(col, campos, token);
                 (j.documents || []).forEach(d => out.push({ id: d.name.split('/').pop(), ...fsValor({ mapValue: { fields: d.fields || {} } }) }));
                 token = j.nextPageToken;
             } while (token);
@@ -1867,9 +1880,9 @@
                 guardar('bondiolas_salles', notasSalles);
                 pintarNotasSalles();
                 const sinObra = albumes.filter(a => !nuevas[a[0].trim()]).map(a => a[1]);
-                console.info(`[Bondiolas] Salles Graph: ${Object.keys(nuevas).length} álbumes con puntuación. Sin puntuación o sin obra: ${sinObra.length}`, sinObra);
+                console.info(`[Bondiolas] Salles Graph: ${items.length} obras y ${ratings.length} usuarios leídos · columna "Salles": ${colSalles >= 0 ? colSalles + 1 : 'no encontrada'} · ${Object.keys(nuevas).length} álbumes con puntuación. Sin puntuación o sin obra: ${sinObra.length}`, sinObra);
             } catch (e) {
-                console.warn('[Bondiolas] No se pudieron leer las puntuaciones de Salles Graph', e);
+                console.warn('[Bondiolas] No se pudieron leer las puntuaciones de Salles Graph →', e && e.message ? e.message : e);
             }
         }
 
