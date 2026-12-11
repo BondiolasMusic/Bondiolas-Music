@@ -521,6 +521,25 @@
         #btn-vol .ic-v { display: none; }
         #btn-vol[data-nivel="0"] .v0, #btn-vol[data-nivel="1"] .v1, #btn-vol[data-nivel="2"] .v2, #btn-vol[data-nivel="3"] .v3 { display: block; }
 
+        /* ---------- PUNTUACIÓN DE SALLES GRAPH ---------- */
+        .nota-salles {
+            position: absolute; top: 8px; right: 8px; z-index: 2;
+            min-width: 34px; padding: 4px 8px; box-sizing: border-box; text-align: center;
+            border-radius: 7px; font-weight: 800; font-size: 0.82rem; line-height: 1.1;
+            font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+            animation: pop 0.4s var(--ease) both; pointer-events: none;
+        }
+        .alb-nota {
+            display: inline-flex; align-items: center; gap: 10px; margin-top: 16px;
+            text-decoration: none; color: var(--texto); font-size: 0.9rem;
+            padding: 5px 14px 5px 5px; border-radius: 50px; background: rgba(255,255,255,0.07);
+            transition: background 0.2s, transform 0.2s var(--ease);
+        }
+        .alb-nota:hover { background: rgba(255,255,255,0.13); transform: translateY(-2px); }
+        .alb-nota[hidden] { display: none; }
+        .alb-nota b { padding: 4px 10px; border-radius: 50px; font-variant-numeric: tabular-nums; }
+        .alb-nota small { color: var(--texto-sec); }
+
         audio { display: none; }
         /* Reproductor de SoundCloud: existe pero no se ve */
         #sc-frame { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
@@ -604,6 +623,7 @@
                 <span class="alb-label">Álbum</span>
                 <h2 id="alb-tit"></h2>
                 <p id="alb-art"></p>
+                <a id="alb-nota" class="alb-nota" target="_blank" rel="noopener" hidden></a>
             </div>
         </div>
         <div id="lista-canciones"></div>
@@ -772,7 +792,7 @@
 
         const tarjetaHTML = (a, i) => `
                     <div class="card${reproduciendo && reproduciendo.alb === a ? ' sonando' : ''}" tabindex="0" data-id="${esc(a[0].trim())}" style="--i:${Math.min(i, 16)}">
-                        <div class="card-cover">
+                        <div class="card-cover">${notaHTML(a[0])}
                             <img class="fade-img" src="${esc(limpiar(a[3], false, 400) || PLACEHOLDER)}" alt="" loading="lazy" decoding="async" width="400" height="400">
                             <div class="card-play" role="button" title="Reproducir álbum">
                                 <svg class="ic-play" viewBox="0 0 24 24" width="18" height="18" fill="#fff"><path d="M8 5v14l11-7z"/></svg>
@@ -844,7 +864,10 @@
                     URL_CFG.startsWith('http') ? fetch(URL_CFG).catch(() => null) : Promise.resolve(null)
                 ]);
 
-                albumes = leerTabla(await resA.text(), URL_ALB).filas;
+                const tAlb = leerTabla(await resA.text(), URL_ALB);
+                albumes = tAlb.filas;
+                // Columna opcional "Salles" en la hoja de álbumes: para indicar a mano qué obra de Salles Graph es
+                colSalles = tAlb.cab.findIndex(h => ['salles', 'salles id', 'salles graph', 'id salles'].includes(normTxt(h)));
                 const tCan = leerTabla(await resC.text(), URL_CAN);
                 canciones = tCan.filas;
                 colLetra = tCan.cab.findIndex(h => normTxt(h) === 'letra');
@@ -872,6 +895,7 @@
 
                 // Se arma todo el HTML de una y se inserta una sola vez (mucho más rápido que innerHTML += en un bucle)
                 grid.innerHTML = albumes.map(tarjetaHTML).join('');
+                cargarNotasSalles();   // en segundo plano: no frena la carga de la página
             } catch (e) {
                 console.error("Error cargando datos", e);
                 grid.innerHTML = '<div class="estado-msg">No se pudo cargar la biblioteca. Revisá tu conexión y recargá la página.</div>';
@@ -1418,6 +1442,7 @@
             setImg($('alb-img'), limpiar(alb[3]));
             $('alb-tit').innerText = alb[1];
             $('alb-art').innerHTML = artistasHTML(alb[2]);
+            pintarNotaAlbum(alb);
 
             lista.innerHTML = cans.length
                 ? cans.map((c, i) => `
@@ -1718,6 +1743,134 @@
             if (vista.classList.contains('open')) cerrarAlbum();
             if (vistaArt.classList.contains('open')) cerrarArtista();
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // =====================================================================
+        //  PUNTUACIÓN DE SALLES GRAPH
+        //  Lee las obras y las notas públicas de Salles Graph (misma base de datos que usa esa página)
+        //  y calcula el promedio de cada álbum igual que Salles Graph.
+        // =====================================================================
+        const SALLES = {
+            proyecto: 'salles-graph',
+            key: 'AIzaSyBkuTwbIGH_u8ONrlLYwz6t9wTI9nHv338',
+            pagina: 'https://ligafuxball.github.io/Salles-Graph/'
+        };
+        // Misma escala de colores que Salles Graph
+        const ESCALA = [[9.45, '#1da1f2', '#fff'], [9, '#186a3b', '#fff'], [8, '#28b463', '#0d1a12'], [7, '#f4d03f', '#1c1a0c'],
+                        [6, '#f39c12', '#1f1503'], [5, '#e74c3c', '#fff'], [0, '#633974', '#fff']];
+        const colorNota = v => { const x = ESCALA.find(e => v >= e[0]) || ESCALA[ESCALA.length - 1]; return `background:${x[1]};color:${x[2]}`; };
+        const fmtNota = v => (Math.round(v * 10) / 10).toFixed(1);
+
+        let colSalles = -1;
+        let notasSalles = cargar('bondiolas_salles', {});   // idÁlbum -> { id, nota, n } (guardado para mostrarlo al instante)
+        if (!notasSalles || typeof notasSalles !== 'object') notasSalles = {};
+
+        function notaHTML(idAlb) {
+            const x = notasSalles[String(idAlb).trim()];
+            return x && x.nota != null ? `<span class="nota-salles" style="${colorNota(x.nota)}" title="Puntuación en Salles Graph (${x.n} ${x.n === 1 ? 'nota' : 'notas'})">${fmtNota(x.nota)}</span>` : '';
+        }
+
+        function pintarNotaAlbum(alb) {
+            const el = $('alb-nota');
+            const x = alb && notasSalles[alb[0].trim()];
+            if (!x || x.nota == null) { el.hidden = true; return; }
+            el.href = `${SALLES.pagina}#i=${encodeURIComponent(x.id)}`;
+            el.innerHTML = `<b style="${colorNota(x.nota)}">${fmtNota(x.nota)}</b><span>Salles Graph</span><small>${x.n} ${x.n === 1 ? 'nota' : 'notas'}</small>`;
+            el.hidden = false;
+        }
+
+        // Actualiza los cartelitos de todas las tarjetas que estén en pantalla
+        function pintarNotasSalles() {
+            document.querySelectorAll('.card[data-id]').forEach(card => {
+                const cover = card.querySelector('.card-cover');
+                const viejo = cover.querySelector('.nota-salles');
+                const nuevo = notaHTML(card.dataset.id);
+                if (viejo && viejo.outerHTML === nuevo) return;
+                if (viejo) viejo.remove();
+                if (nuevo) cover.insertAdjacentHTML('afterbegin', nuevo);
+            });
+            if (vista.classList.contains('open') && albumActual) pintarNotaAlbum(albumActual.alb);
+        }
+
+        // --- Lectura de Firestore por REST (sin cargar la librería de Firebase: más liviano) ---
+        function fsValor(v) {
+            if (!v) return null;
+            if ('stringValue' in v) return v.stringValue;
+            if ('integerValue' in v) return +v.integerValue;
+            if ('doubleValue' in v) return +v.doubleValue;
+            if ('booleanValue' in v) return v.booleanValue;
+            if ('arrayValue' in v) return (v.arrayValue.values || []).map(fsValor);
+            if ('mapValue' in v) { const o = {}; for (const [k, x] of Object.entries(v.mapValue.fields || {})) o[k] = fsValor(x); return o; }
+            return null;
+        }
+        async function fsColeccion(col, campos) {
+            const out = []; let token = '';
+            do {
+                const url = `https://firestore.googleapis.com/v1/projects/${SALLES.proyecto}/databases/(default)/documents/${col}?key=${SALLES.key}&pageSize=300`
+                    + campos.map(c => '&mask.fieldPaths=' + encodeURIComponent(c)).join('')
+                    + (token ? '&pageToken=' + encodeURIComponent(token) : '');
+                const r = await fetch(url);
+                if (!r.ok) throw new Error(`Salles Graph (${col}): ${r.status}`);
+                const j = await r.json();
+                (j.documents || []).forEach(d => out.push({ id: d.name.split('/').pop(), ...fsValor({ mapValue: { fields: d.fields || {} } }) }));
+                token = j.nextPageToken;
+            } while (token);
+            return out;
+        }
+
+        // --- Mismo cálculo que Salles Graph (episodios/canciones de cada obra) ---
+        const sgFitSlots = (base, seasons) => { const used = new Set(base.flat());
+            return (seasons || []).map((n, s) => { const a = (base[s] || []).slice(0, Math.max(0, n));
+                for (let e = a.length; e < n; e++) { let id = `${s + 1}x${e + 1}`, k = 0; while (used.has(id)) id = `${s + 1}x${e + 1}${String.fromCharCode(98 + (k++ % 25))}${k > 25 ? k : ''}`; used.add(id); a.push(id); }
+                return a; }); };
+        const sgParseSlots = it => Array.isArray(it?.slots) ? it.slots.map(x => typeof x === 'string' && x ? x.split(',') : []) : [];
+        const sgClaves = it => it.type === 'serie' ? sgFitSlots(sgParseSlots(it), it.seasons || []).flatMap(a => a.map(x => `${it.id}_${x}`)) : [it.id];
+
+        function sgPromedio(it, ratings) {
+            const ks = sgClaves(it), vals = [];
+            ratings.forEach(r => { const sc = r.scores || {}; ks.forEach(k => { if (typeof sc[k] === 'number') vals.push(sc[k]); }); });
+            if (!vals.length && it.type === 'serie') ratings.forEach(r => { const v = (r.scores || {})[`${it.id}_all`]; if (typeof v === 'number') vals.push(v); });
+            const personas = ratings.filter(r => { const sc = r.scores || {}; return ks.some(k => typeof sc[k] === 'number') || typeof sc[`${it.id}_all`] === 'number'; }).length;
+            return vals.length ? { nota: vals.reduce((a, b) => a + b, 0) / vals.length, n: personas } : null;
+        }
+
+        // Busca la obra de cada álbum: por la columna "Salles" (si existe) o por el nombre
+        function obraDeAlbum(alb, items, porTitulo) {
+            const manual = colSalles >= 0 ? String(alb[colSalles] || '').trim() : '';
+            if (manual) {
+                const id = (manual.match(/#i=(\w+)/) || [, manual])[1];
+                const it = items.find(i => i.id === id) || porTitulo.get(normTxt(manual))?.[0];
+                if (it) return it;
+            }
+            const candidatas = porTitulo.get(normTxt(alb[1])) || [];
+            return candidatas.find(i => /album|disco|musica/.test(normTxt(i.cat))) || candidatas[0] || null;
+        }
+
+        async function cargarNotasSalles() {
+            pintarNotasSalles();   // primero lo guardado (instantáneo)
+            try {
+                const [items, ratings] = await Promise.all([
+                    fsColeccion('items', ['title', 'type', 'cat', 'seasons', 'slots']),
+                    fsColeccion('ratings', ['scores'])
+                ]);
+                const porTitulo = new Map();
+                items.forEach(i => { const k = normTxt(i.title); if (!porTitulo.has(k)) porTitulo.set(k, []); porTitulo.get(k).push(i); });
+
+                const nuevas = {};
+                albumes.forEach(alb => {
+                    const it = obraDeAlbum(alb, items, porTitulo);
+                    if (!it) return;
+                    const p = sgPromedio(it, ratings);
+                    if (p) nuevas[alb[0].trim()] = { id: it.id, nota: p.nota, n: p.n };
+                });
+                notasSalles = nuevas;
+                guardar('bondiolas_salles', notasSalles);
+                pintarNotasSalles();
+                const sinObra = albumes.filter(a => !nuevas[a[0].trim()]).map(a => a[1]);
+                console.info(`[Bondiolas] Salles Graph: ${Object.keys(nuevas).length} álbumes con puntuación. Sin puntuación o sin obra: ${sinObra.length}`, sinObra);
+            } catch (e) {
+                console.warn('[Bondiolas] No se pudieron leer las puntuaciones de Salles Graph', e);
+            }
         }
 
         // Si la pestaña no se ve, se frenan las animaciones decorativas (ahorra batería y CPU)
