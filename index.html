@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#0a0a0a">
     <title>Bondiolas Music</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 
     <!-- Conexiones anticipadas para que carguen más rápido datos, portadas y audio -->
     <link rel="preconnect" href="https://docs.google.com" crossorigin>
@@ -577,6 +580,76 @@
         @media (prefers-reduced-motion: reduce) {
             *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
         }
+    
+        /* ---------- ACABADO PROFESIONAL (borrar este bloque para volver al diseño anterior) ---------- */
+        :root { --fondo:#0d100e; --primary:#1d2a22; --primary-light:#3fc07f; --play:#2fae6c; --texto:#f2f5f3; --texto-sec:#9aa59e; --ease:cubic-bezier(.2,0,0,1); }
+        body, button, input { font-family:'Figtree','Segoe UI',system-ui,sans-serif; }
+        #bg-album-blur { opacity:.18; filter:blur(70px); }
+        :focus-visible { outline:2px solid var(--primary-light); outline-offset:2px; }
+
+        header { padding:28px 40px 8px; background:none; }
+        h1 { font-size:2rem; letter-spacing:-.02em; }
+        .subtitle { font-size:.95rem; color:var(--texto-sec); opacity:1; }
+
+        .grid { gap:28px 16px; }
+        .card { background:transparent; border:0; padding:10px; border-radius:10px; }
+        .card:hover, .card:focus-visible { background:rgba(255,255,255,.06); transform:none; box-shadow:none; }
+        .card:active { transform:scale(.99); }
+        .card-cover { border-radius:6px; box-shadow:0 8px 20px rgba(0,0,0,.35); }
+        .card:hover img { transform:none; }
+        .card.sonando .card-tit { color:var(--primary-light); }
+        .card-tit { margin-top:12px; font-weight:600; font-size:.95rem; }
+        .card-art { font-size:.85rem; }
+
+        .vista { background:rgba(13,16,14,.96); }
+        .btn-back { background:rgba(255,255,255,.07); box-shadow:none; }
+        .btn-back:hover { background:rgba(255,255,255,.14); transform:none; box-shadow:none; }
+        #alb-img { border-radius:8px; }
+        .alb-label, .pi-label { text-transform:none; letter-spacing:0; font-weight:600; font-size:.85rem; color:var(--texto-sec); }
+        #alb-tit { letter-spacing:-.02em; }
+        .sec-tit { font-size:1.2rem; }
+        .song-item { border-radius:6px; padding:10px 14px; }
+        .song-item:hover { transform:none; background:rgba(255,255,255,.06); }
+        .song-item.active { background:rgba(63,192,127,.09); }
+
+        #topbar { border-bottom:1px solid rgba(255,255,255,.07); }
+        .busq-caja { height:42px; border-radius:999px; }
+        .tb-btn:hover, .play-main:hover { transform:none; }
+
+        .player { border-top:1px solid rgba(255,255,255,.08); }
+        body:not(.is-paused) .player { border-top-color:rgba(255,255,255,.08); box-shadow:0 -10px 30px rgba(0,0,0,.4); }
+        .control-btn:hover { color:#fff; transform:none; }
+        .control-btn.active, .control-btn.active:hover { color:var(--primary-light); filter:none; }
+        .pi-letra-box { background:rgba(255,255,255,.04); border-radius:8px; }
+
+        @media (max-width:600px) {
+            header { padding:20px 16px 4px; }
+            h1 { font-size:1.6rem; }
+            .grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 6px; padding:14px 8px; }
+            .card { padding:8px; }
+        }
+        @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation-duration:.01ms !important; animation-delay:0s !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
+    
+        .fila-tit { font-size:1.2rem; margin:20px 40px 10px; }
+        .fila { display:flex; gap:16px; overflow-x:auto; padding:0 40px 4px; scrollbar-width:none; }
+        .ficha { flex:0 0 130px; background:none; border:0; padding:0; color:inherit; text-align:left; cursor:pointer; }
+        .ficha img { width:130px; height:130px; object-fit:cover; border-radius:6px; }
+        .ficha.redonda img { border-radius:50%; }
+        .ficha.redonda { text-align:center; }
+        .ficha b, .ficha small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .ficha b { font-size:.9rem; font-weight:600; margin-top:8px; }
+        .ficha small { color:var(--texto-sec); }
+        .btn-fav path { fill:none; }
+        .btn-fav.active path { fill:currentColor; }
+        .song-item .control-btn { padding:6px; color:var(--texto-sec); }
+        .song-item .control-btn.active { color:var(--primary-light); }
+        .p-info .btn-fav { margin-left:10px; flex-shrink:0; }
+        #panel-cola { position:fixed; right:12px; bottom:calc(var(--player-h) + 12px); width:min(320px, calc(100vw - 24px)); max-height:50vh; overflow-y:auto; box-sizing:border-box; padding:14px 16px; background:#182019; border-radius:10px; box-shadow:0 14px 40px rgba(0,0,0,.6); z-index:300; }
+        #panel-cola[hidden] { display:none; }
+        #panel-cola h3 { margin:0 0 10px; font-size:1rem; }
+        #panel-cola div { display:flex; justify-content:space-between; gap:12px; padding:6px 0; }
+        #panel-cola button { background:none; border:0; color:var(--texto-sec); cursor:pointer; }
+        @media (max-width:600px) { .fila-tit { margin:18px 16px 8px; } .fila { padding:0 16px 4px; } .p-controls { gap:9px; } }
     </style>
 </head>
 <body class="is-paused">
@@ -610,7 +683,7 @@
     </div>
 
     <div id="vista-artista" class="vista" aria-hidden="true">
-        <button class="btn-back" onclick="cerrarArtista()">← Volver</button>
+        <button class="btn-back" onclick="volver()">← Volver</button>
         <div class="alb-head">
             <img id="art-img" class="fade-img" alt="">
             <div>
@@ -624,7 +697,7 @@
     </div>
 
     <div id="vista-album" class="vista" aria-hidden="true">
-        <button class="btn-back" onclick="cerrarAlbum()">← Volver</button>
+        <button class="btn-back" onclick="volver()">← Volver</button>
         <div class="alb-head">
             <img id="alb-img" class="fade-img" alt="">
             <div>
@@ -674,6 +747,9 @@
             </div>
 
             <div class="p-controls">
+                <button class="control-btn" id="btn-azar" onclick="toggleAleatorio()" title="Aleatorio: desactivado" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4zm.3 9.4-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2z"/></svg>
+                </button>
                 <button class="control-btn" id="btn-loop" onclick="toggleLoop()" title="Repetir: desactivado">
                     <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
                 </button>
@@ -865,12 +941,12 @@
 
         async function init() {
             setImg(pImg, PLACEHOLDER);
-            mostrarSkeletons();
+            if (!albumes.length) mostrarSkeletons();
             try {
                 const [resA, resC, resConfig] = await Promise.all([
-                    fetch(URL_ALB),
-                    fetch(URL_CAN),
-                    URL_CFG.startsWith('http') ? fetch(URL_CFG).catch(() => null) : Promise.resolve(null)
+                    traerHoja(URL_ALB),
+                    traerHoja(URL_CAN),
+                    URL_CFG.startsWith('http') ? traerHoja(URL_CFG).catch(() => null) : Promise.resolve(null)
                 ]);
 
                 const tAlb = leerTabla(await resA.text(), URL_ALB);
@@ -904,6 +980,8 @@
 
                 // Se arma todo el HTML de una y se inserta una sola vez (mucho más rápido que innerHTML += en un bucle)
                 grid.innerHTML = albumes.map(tarjetaHTML).join('');
+                pintarFilas();
+                actualizarTarjetas();
                 cargarNotasSalles();   // en segundo plano: no frena la carga de la página
             } catch (e) {
                 console.error("Error cargando datos", e);
@@ -1424,8 +1502,7 @@
             if (escribiendo) return;   // el buscador maneja sus propias teclas
             if (e.code === "Space" && !e.repeat) { e.preventDefault(); togglePlay(); }
             if (e.key === "Escape") {
-                if (vista.classList.contains('open')) cerrarAlbum();
-                else if (vistaArt.classList.contains('open')) cerrarArtista();
+                if (vista.classList.contains('open') || vistaArt.classList.contains('open')) volver();
                 else if (document.body.classList.contains('panel-open')) cerrarPanel();
             }
         });
@@ -1962,7 +2039,253 @@
         // Si la pestaña no se ve, se frenan las animaciones decorativas (ahorra batería y CPU)
         document.addEventListener('visibilitychange', () => document.body.classList.toggle('oculta', document.hidden));
 
-        init();
+        // Enlace directo: ?album=ID&tema=Nombre abre el álbum y reproduce ese tema
+        function abrirDesdeEnlace() {
+            const q = new URLSearchParams(location.search), id = (q.get('album') || '').trim(), tema = normTxt(q.get('tema'));
+            const alb = albumes.find(a => a[0].trim() === id);
+            if (!alb || !tema) return;
+            const cans = cancionesDe(alb), i = cans.findIndex(c => normTxt(c[1]) === tema);
+            verAlbum(id);
+            if (i < 0 || !urlDe(cans[i])) return;
+            reproducirCancion(alb, cans, i);
+            // si el navegador no dejó arrancar solo, se muestra un botón para tocar
+            setTimeout(() => {
+                if (tActual.innerText.trim() !== '0:00') return;
+                const b = document.createElement('button');
+                b.textContent = '▶ Reproducir ' + cans[i][1];
+                b.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;padding:18px 28px;border:0;border-radius:999px;background:#007a0e;color:#fff;font:700 1.1rem sans-serif;cursor:pointer;box-shadow:0 10px 40px #000c;max-width:90vw';
+                b.onclick = () => { b.remove(); reproducirCancion(alb, cans, i); };
+                document.body.appendChild(b);
+                audio.addEventListener('playing', () => b.remove(), { once: true });
+            }, 3000);
+        }
+
+        // ---------- MODO ALEATORIO ----------
+        let aleatorio = !!cargar('bondiolas_azar', false);
+        const yaSonaron = new Set(), previas = [];
+        const azar = l => l[Math.floor(Math.random() * l.length)];
+        const conLink = cans => cans.map((c, i) => i).filter(i => urlDe(cans[i]));
+
+        function pintarAleatorio() {
+            const b = $('btn-azar');
+            b.classList.toggle('active', aleatorio);
+            b.setAttribute('aria-pressed', aleatorio);
+            b.title = 'Aleatorio: ' + (aleatorio ? 'activado' : 'desactivado');
+        }
+        function toggleAleatorio() {
+            aleatorio = !aleatorio;
+            yaSonaron.clear(); previas.length = 0;
+            guardar('bondiolas_azar', aleatorio);
+            pintarAleatorio();
+        }
+        pintarAleatorio();
+
+        const siguienteEnOrden = siguiente, anteriorEnOrden = anterior;
+        siguiente = function () {
+            if (!aleatorio || !reproduciendo) return siguienteEnOrden();
+            let { alb, cans, i } = reproduciendo;
+            previas.push(reproduciendo);
+            yaSonaron.add(urlDe(cans[i]));
+            let libres = conLink(cans).filter(j => !yaSonaron.has(urlDe(cans[j])));
+            if (!libres.length) {
+                // terminó el álbum: se repite, o se pasa a otro al azar
+                if (modoRepetir !== 'album') {
+                    const otros = albumes.filter(a => a !== alb && conLink(cancionesDe(a)).length);
+                    if (otros.length) { alb = azar(otros); cans = cancionesDe(alb); }
+                }
+                conLink(cans).forEach(j => yaSonaron.delete(urlDe(cans[j])));
+                libres = conLink(cans).filter(j => cans.length === 1 || urlDe(cans[j]) !== urlDe(reproduciendo.cans[i]));
+            }
+            if (libres.length) reproducirCancion(alb, cans, azar(libres));
+        };
+        anterior = function () {
+            if (!aleatorio || motor.tiempo > 3 || !previas.length) return anteriorEnOrden();
+            const p = previas.pop();
+            reproducirCancion(p.alb, p.cans, p.i);
+        };
+
+        // ---------- BOTÓN "ATRÁS" ----------
+        let artistaAbierto = null, navegando = 0;
+        const estadoVistas = () => ({
+            art: vistaArt.classList.contains('open') ? artistaAbierto : null,
+            alb: vista.classList.contains('open') && albumActual ? albumActual.alb[0] : null
+        });
+        // cada cambio de pantalla queda guardado en el historial del navegador
+        const conHistorial = fn => function (...args) {
+            const antes = JSON.stringify(estadoVistas());
+            navegando++;
+            try { fn(...args); } finally { navegando--; }
+            const ahora = estadoVistas();
+            if (!navegando && JSON.stringify(ahora) !== antes) history.pushState(ahora, '');
+        };
+        const abrirArtista = verArtista;
+        verArtista = conHistorial(n => {
+            if (artistas.get(normArt(n || ''))) artistaAbierto = n;
+            abrirArtista(n);
+        });
+        verAlbum = conHistorial(verAlbum);
+        irInicio = conHistorial(irInicio);
+
+        function volver() {
+            const e = history.state;
+            if (e && (e.art || e.alb)) history.back(); else irInicio();
+        }
+        window.addEventListener('popstate', ev => {
+            const e = ev.state || {};
+            navegando++;
+            cerrarBusqueda();
+            cerrarAlbum();
+            cerrarArtista();
+            if (e.art) verArtista(e.art);
+            if (e.alb) verAlbum(e.alb);
+            navegando--;
+        });
+        history.replaceState(null, '');
+
+        // ---------- CARGA RÁPIDA: muestra la última copia y actualiza por detrás ----------
+        let recarga = null;
+        async function traerHoja(url) {
+            const clave = 'bondiolas_hoja:' + url, previa = cargar(clave, null);
+            const pedir = async () => {
+                const r = await fetch(url, { cache: 'no-cache' });
+                if (!r.ok) throw new Error('Hoja ' + r.status);
+                const txt = await r.text();
+                guardar(clave, txt);
+                return txt;
+            };
+            if (previa === null) return new Response(await pedir());
+            pedir().then(txt => {
+                if (txt === previa) return;
+                clearTimeout(recarga);
+                recarga = setTimeout(async () => {
+                    await init();
+                    if (!reproduciendo) return;
+                    const alb = albumes.find(a => a[0] === reproduciendo.alb[0]);
+                    if (alb) reproduciendo = { alb, cans: cancionesDe(alb), i: reproduciendo.i };
+                }, 800);
+            }).catch(() => {});
+            return new Response(previa);
+        }
+
+        // ---------- FAVORITOS, RECIENTES Y COLA ----------
+        const lista_ = k => { const v = cargar(k, []); return Array.isArray(v) ? v : []; };
+        let favoritas = lista_('bondiolas_favoritas'), escuchadas = lista_('bondiolas_escuchadas'), cola = lista_('bondiolas_cola');
+        const refDe = (alb, c) => ({ id: alb[0].trim(), t: String(c[1]).trim() });
+        const igual = (a, b) => a.id === b.id && a.t === b.t;
+        function buscarRef(r) {
+            const alb = albumes.find(a => a[0].trim() === r.id);
+            if (!alb) return null;
+            const cans = cancionesDe(alb), i = cans.findIndex(c => String(c[1]).trim() === r.t);
+            return i >= 0 && urlDe(cans[i]) ? { alb, cans, i } : null;
+        }
+        const sonandoRef = () => reproduciendo ? refDe(reproduciendo.alb, reproduciendo.cans[reproduciendo.i]) : null;
+        const esFav = r => favoritas.some(f => igual(f, r));
+        function alternarFav(r) {
+            favoritas = esFav(r) ? favoritas.filter(f => !igual(f, r)) : [r, ...favoritas];
+            guardar('bondiolas_favoritas', favoritas);
+            pintarFilas(); pintarCorazones();
+        }
+        function encolar(r) { cola.push(r); guardar('bondiolas_cola', cola); pintarCola(); }
+
+        const CORAZON = '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 21 4.2 13.4a5 5 0 0 1 7.1-7.1l.7.7.7-.7a5 5 0 0 1 7.1 7.1z" stroke="currentColor" stroke-width="2"/></svg>';
+        const MAS = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 6h12v2H3zm0 5h12v2H3zm0 5h8v2H3zm15-4h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/></svg>';
+        const boton = (clase, titulo, html) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.className = 'control-btn ' + clase; b.title = titulo;
+            b.setAttribute('aria-label', titulo); b.innerHTML = html;
+            return b;
+        };
+
+        const favPlayer = boton('btn-fav', 'Favorita', CORAZON);
+        document.querySelector('.p-info').appendChild(favPlayer);
+        favPlayer.onclick = () => { const r = sonandoRef(); if (r) alternarFav(r); };
+        const btnCola = boton('', 'Ver la cola', MAS);
+        document.querySelector('.p-controls').appendChild(btnCola);
+        const panelCola = document.createElement('div');
+        panelCola.id = 'panel-cola'; panelCola.hidden = true;
+        document.body.appendChild(panelCola);
+        btnCola.onclick = () => { panelCola.hidden = !panelCola.hidden; pintarCola(); };
+
+        function pintarCola() {
+            panelCola.innerHTML = '<h3>A continuación</h3>' + (cola.length
+                ? cola.map((r, n) => `<div><span>${esc(r.t)}</span><button type="button" data-quitar="${n}">Quitar</button></div>`).join('')
+                : '<p>La cola está vacía. Sumá canciones desde un álbum.</p>');
+        }
+        function pintarCorazones() {
+            const r = sonandoRef();
+            favPlayer.classList.toggle('active', !!r && esFav(r));
+            if (!albumActual) return;
+            lista.querySelectorAll('.song-item').forEach(el => {
+                const b = el.querySelector('.btn-fav');
+                if (b) b.classList.toggle('active', esFav(refDe(albumActual.alb, albumActual.cans[+el.dataset.i])));
+            });
+        }
+        const verAlbumBase = verAlbum;
+        verAlbum = id => {
+            verAlbumBase(id);
+            lista.querySelectorAll('.song-item:not(.no-disp)').forEach(el => {
+                if (!el.querySelector('.btn-fav')) el.append(boton('btn-fav', 'Favorita', CORAZON), boton('btn-cola', 'Agregar a la cola', MAS));
+            });
+            pintarCorazones();
+        };
+        // se atiende antes que el click de la fila, para que no arranque la canción
+        document.addEventListener('click', e => {
+            const quitar = e.target.closest('[data-quitar]');
+            if (quitar) { cola.splice(+quitar.dataset.quitar, 1); guardar('bondiolas_cola', cola); pintarCola(); return; }
+            const b = e.target.closest('.song-item .btn-fav, .song-item .btn-cola');
+            if (!b || !albumActual) return;
+            e.stopPropagation();
+            const r = refDe(albumActual.alb, albumActual.cans[+b.closest('.song-item').dataset.i]);
+            if (b.classList.contains('btn-fav')) alternarFav(r);
+            else { encolar(r); reanimar(b, 'pop'); b.classList.add('active'); setTimeout(() => b.classList.remove('active'), 900); }
+        }, true);
+
+        const siguienteSinCola = siguiente;
+        siguiente = function () {
+            while (cola.length) {
+                const x = buscarRef(cola.shift());
+                guardar('bondiolas_cola', cola); pintarCola();
+                if (x) return reproducirCancion(x.alb, x.cans, x.i);
+            }
+            siguienteSinCola();
+        };
+        const reproducirBase = reproducirCancion;
+        reproducirCancion = function (alb, cans, i) {
+            reproducirBase(alb, cans, i);
+            const r = refDe(alb, cans[i]);
+            escuchadas = [r, ...escuchadas.filter(x => !igual(x, r))].slice(0, 12);
+            guardar('bondiolas_escuchadas', escuchadas);
+            pintarFilas(); pintarCorazones();
+        };
+
+        // ---------- FILAS DE LA PORTADA ----------
+        const filas = document.createElement('div');
+        grid.before(filas);
+        const ficha = (datos, img, titulo, sub, redonda) => `<button type="button" class="ficha${redonda ? ' redonda' : ''}" ${datos}><img src="${esc(limpiar(img, false, 300))}" alt="" loading="lazy"><b>${esc(titulo)}</b><small>${esc(sub)}</small></button>`;
+        function fila(titulo, refs) {
+            const html = refs.map(r => {
+                const x = buscarRef(r);
+                return x ? ficha(`data-id="${esc(r.id)}" data-t="${esc(r.t)}"`, x.alb[3], r.t, x.alb[2]) : '';
+            }).join('');
+            return html ? `<h2 class="fila-tit">${titulo}</h2><div class="fila">${html}</div>` : '';
+        }
+        function pintarFilas() {
+            if (!albumes.length) return;
+            const arts = [...artistas.values()].map(a => ficha(`data-artista="${esc(a.nombre)}"`, a.albumes[0][3], a.nombre, 'Artista', true)).join('');
+            filas.innerHTML = fila('Escuchado hace poco', escuchadas) + fila('Tus favoritas', favoritas)
+                + `<h2 class="fila-tit">Artistas</h2><div class="fila">${arts}</div><h2 class="fila-tit">Álbumes</h2>`;
+        }
+        filas.addEventListener('click', e => {
+            const f = e.target.closest('.ficha');
+            if (!f) return;
+            if (f.dataset.artista) return verArtista(f.dataset.artista);
+            const x = buscarRef({ id: f.dataset.id, t: f.dataset.t });
+            if (x) reproducirCancion(x.alb, x.cans, x.i);
+        });
+
+        if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+        init().then(abrirDesdeEnlace);
     </script>
 </body>
 </html>
