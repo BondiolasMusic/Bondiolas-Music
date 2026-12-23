@@ -669,6 +669,18 @@
         .perfil-cab p { margin:4px 0; color:var(--texto-sec); }
         .perfil-fav { display:block; width:100%; text-align:left; background:none; border:0; color:inherit; font:inherit; padding:12px; border-radius:8px; cursor:pointer; }
         .perfil-fav:hover { background:rgba(255,255,255,.08); }
+
+        /* ---------- FICHAS: se agrandan para que se note que se pueden tocar ---------- */
+        .fila { padding-top:10px; padding-bottom:14px; }
+        .ficha img { transition:transform .2s var(--ease), box-shadow .2s ease, opacity .4s ease; }
+        .ficha:focus-visible img { transform:scale(1.08); }
+        @media (hover:hover) {
+            .ficha:hover img { transform:scale(1.08); box-shadow:0 8px 16px rgba(0,0,0,.5); }
+        }
+        .ficha:active img { transform:scale(.96); }
+
+        #form-album label { display:block; margin-bottom:14px; }
+        #form-album input, #form-album textarea { display:block; width:100%; box-sizing:border-box; margin-top:6px; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,.2); background:#181818; color:#fff; font:inherit; }
     </style>
 </head>
 <body class="is-paused">
@@ -697,6 +709,7 @@
             <button class="btn-back" id="perfil-volver">Volver</button>
             <div id="perfil-cuerpo"></div>
             <div id="google-btn"></div>
+            <div id="perfil-artista"></div>
             <div id="perfil-favs"></div>
         </div>
     </div>
@@ -2317,34 +2330,37 @@
         if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 
         // ---------- PERFIL E INICIO DE SESIÓN CON GOOGLE ----------
-        // Pegá acá tu ID de cliente OAuth (Google Cloud Console)
-        const GOOGLE_CLIENT_ID = '';
+        // Pegá acá la configuración de tu proyecto (consola de Firebase > Configuración > Tus apps > Web)
+        const FIREBASE_CONFIG = {
+            apiKey: '',
+            authDomain: '',
+            projectId: '',
+            appId: ''
+        };
         const ICONO_PERFIL = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9m0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5"/></svg>';
-        let usuario = cargar('bondiolas_usuario', null), gsi = null;
+        let usuario = cargar('bondiolas_usuario', null), fb = null;
         const vistaPerfil = $('vista-perfil');
 
-        // La librería de Google se descarga recién al abrir el perfil
-        const cargarGoogle = () => gsi || (gsi = new Promise((ok, mal) => {
-            const sc_ = document.createElement('script');
-            sc_.src = 'https://accounts.google.com/gsi/client';
-            sc_.onload = () => { google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: alIngresar }); ok(); };
-            sc_.onerror = () => { gsi = null; sc_.remove(); mal(); };
-            document.head.appendChild(sc_);
-        }));
+        // Firebase se descarga recién al abrir el perfil (o en reposo, si ya habías iniciado sesión)
+        const FB_URL = 'https://www.gstatic.com/firebasejs/13.4.0/';
+        const cargarFirebase = () => fb || (fb = Promise.all([import(FB_URL + 'firebase-app.js'), import(FB_URL + 'firebase-auth.js')])
+            .then(([app, a]) => {
+                const auth = a.getAuth(app.initializeApp(FIREBASE_CONFIG));
+                auth.languageCode = 'es';
+                a.onAuthStateChanged(auth, u => {
+                    usuario = u ? { nombre: u.displayName || 'Sin nombre', email: u.email, foto: u.photoURL } : null;
+                    guardar('bondiolas_usuario', usuario);
+                    pintarPerfil();
+                });
+                return {
+                    entrar: () => a.signInWithPopup(auth, new a.GoogleAuthProvider()),
+                    salir: () => a.signOut(auth),
+                    token: async () => { await auth.authStateReady(); return auth.currentUser.getIdToken(); }
+                };
+            })
+            .catch(e => { fb = null; throw e; }));
 
-        function alIngresar({ credential }) {
-            const b64 = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-            const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0))));
-            usuario = { nombre: d.name, email: d.email, foto: d.picture };
-            guardar('bondiolas_usuario', usuario);
-            pintarPerfil();
-        }
-        function salir() {
-            window.google?.accounts.id.disableAutoSelect();
-            usuario = null;
-            guardar('bondiolas_usuario', null);
-            pintarPerfil();
-        }
+        const salir = () => cargarFirebase().then(f => f.salir()).catch(e => console.error(e));
         const fotoHTML = () => usuario?.foto ? `<img src="${esc(usuario.foto)}" alt="" referrerpolicy="no-referrer">` : ICONO_PERFIL;
 
         function pintarPerfil() {
@@ -2358,14 +2374,85 @@
             $('perfil-favs').innerHTML = '<h3>Tus favoritas</h3>' + (favoritas.map((r, n) => buscarRef(r)
                 ? `<button type="button" class="perfil-fav" data-n="${n}">${esc(r.t)}</button>` : '').join('')
                 || '<p>Todavía no marcaste favoritas. Tocá el corazón en una canción.</p>');
+            pintarArtista();
             const caja = $('google-btn');
             caja.hidden = !!usuario;
             if (usuario) return;
-            if (!GOOGLE_CLIENT_ID) { caja.textContent = 'Falta configurar el ID de cliente de Google.'; return; }
-            cargarGoogle()
-                .then(() => google.accounts.id.renderButton(caja, { theme: 'filled_black', shape: 'pill', size: 'large', text: 'signin_with', locale: 'es' }))
-                .catch(() => { caja.textContent = 'No se pudo cargar Google. Revisá tu conexión y volvé a abrir el perfil.'; });
+            if (!FIREBASE_CONFIG.apiKey) { caja.textContent = 'Falta pegar la configuración de Firebase.'; return; }
+            caja.innerHTML = '<button type="button" class="btn-back" disabled>Iniciar sesión con Google</button><p role="status"></p>';
+            const [boton_, aviso] = caja.children;
+            cargarFirebase()
+                .then(f => {
+                    boton_.disabled = false;
+                    boton_.onclick = () => f.entrar().catch(e => {
+                        console.error(e);
+                        aviso.textContent = e.code === 'auth/popup-blocked' ? 'El navegador bloqueó la ventana. Permití las ventanas emergentes y probá de nuevo.'
+                            : e.code === 'auth/popup-closed-by-user' ? '' : 'No se pudo iniciar sesión. Probá de nuevo.';
+                    });
+                })
+                .catch(() => { aviso.textContent = 'No se pudo cargar Firebase. Revisá tu conexión y volvé a abrir el perfil.'; });
         }
+        // ---------- PERFIL DE ARTISTA Y SUBIDA DE ÁLBUMES ----------
+        // Pegá acá la URL de la app web de Apps Script (termina en /exec)
+        const URL_SUBIDAS = '';
+        let cuentaPintada = null;
+
+        async function pedir(datos) {
+            const token = await (await cargarFirebase()).token();
+            const r = await fetch(URL_SUBIDAS, { method: 'POST', body: JSON.stringify({ ...datos, token }) });
+            const j = await r.json();
+            if (!j.ok) throw new Error(j.error);
+            return j;
+        }
+        async function pintarArtista() {
+            const email = usuario?.email || '';
+            if (email === cuentaPintada) return;
+            cuentaPintada = email;
+            const caja = $('perfil-artista');
+            caja.innerHTML = '';
+            if (!email || !URL_SUBIDAS || !FIREBASE_CONFIG.apiKey) return;
+            caja.innerHTML = '<p>Buscando tu perfil de artista…</p>';
+            try {
+                const { artista } = await pedir({ accion: 'yo' });
+                if (email !== cuentaPintada) return;
+                if (!artista) { caja.innerHTML = `<p>Tu cuenta todavía no está conectada a un artista. Pasale tu mail (${esc(email)}) al administrador.</p>`; return; }
+                caja.innerHTML = `<h3>Sos ${esc(artista)}</h3>
+                    <button type="button" class="perfil-fav" id="ver-artista">Ver mi perfil de artista</button>
+                    <form id="form-album">
+                        <h3>Subir un álbum</h3>
+                        <label>Nombre del álbum<input name="titulo" required></label>
+                        <label>Link de la portada (Drive)<input name="portada" type="url" required></label>
+                        <label>Canciones, una por línea: título | link<textarea name="canciones" rows="6" required placeholder="Intro | https://soundcloud.com/..."></textarea></label>
+                        <button class="btn-back">Subir álbum</button>
+                        <p role="status"></p>
+                    </form>`;
+                $('ver-artista').onclick = () => { mostrarPerfil(false); verArtista(artista); };
+                $('form-album').onsubmit = subirAlbum;
+            } catch (e) {
+                console.error(e);
+                cuentaPintada = null;   // se reintenta al volver a abrir el perfil
+                caja.innerHTML = '<p>No se pudo consultar tu perfil de artista. Volvé a abrir el perfil.</p>';
+            }
+        }
+        async function subirAlbum(e) {
+            e.preventDefault();
+            const form = e.target, boton_ = form.querySelector('button'), aviso = form.querySelector('[role=status]');
+            const canciones = form.canciones.value.split('\n').filter(l => l.trim()).map(l => {
+                const i = l.lastIndexOf('|');
+                return { titulo: l.slice(0, Math.max(i, 0)).trim(), link: l.slice(i + 1).trim() };
+            });
+            if (canciones.some(c => !c.titulo || !c.link)) { aviso.textContent = 'Cada línea tiene que ser: título | link'; return; }
+            boton_.disabled = true; aviso.textContent = 'Subiendo…';
+            try {
+                await pedir({ accion: 'subir', titulo: form.titulo.value, portada: form.portada.value, canciones });
+                form.reset();
+                aviso.textContent = 'Álbum subido. Puede tardar unos minutos en aparecer; después recargá la página.';
+            } catch (err) {
+                aviso.textContent = err.message;
+            }
+            boton_.disabled = false;
+        }
+
         function mostrarPerfil(abrir) {
             if (abrir) { if (vista.classList.contains('open')) cerrarAlbum(); if (vistaArt.classList.contains('open')) cerrarArtista(); }
             vistaPerfil.classList.toggle('open', abrir);
@@ -2383,6 +2470,7 @@
             if (x) reproducirCancion(x.alb, x.cans, x.i);
         });
         pintarPerfil();
+        if (usuario && FIREBASE_CONFIG.apiKey) enReposo(() => cargarFirebase().catch(() => {}), 2000);
 
         init().then(abrirDesdeEnlace);
     </script>
