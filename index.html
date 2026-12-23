@@ -650,6 +650,25 @@
         #panel-cola div { display:flex; justify-content:space-between; gap:12px; padding:6px 0; }
         #panel-cola button { background:none; border:0; color:var(--texto-sec); cursor:pointer; }
         @media (max-width:600px) { .fila-tit { margin:18px 16px 8px; } .fila { padding:0 16px 4px; } .p-controls { gap:9px; } }
+
+        /* ---------- RENDIMIENTO ---------- */
+        #bg-album-blur { inset:0; filter:none; will-change:auto; transform:none; }
+        #bg-album-blur canvas { width:100%; height:100%; display:block; }
+        .card, .song-item { animation:none; }
+        .card { content-visibility:auto; contain-intrinsic-size:auto 260px; }
+        .song-item { content-visibility:auto; contain-intrinsic-size:auto 66px; }
+
+        /* ---------- PERFIL ---------- */
+        #btn-perfil { margin-left:auto; overflow:hidden; padding:0; }
+        #btn-perfil img { width:100%; height:100%; object-fit:cover; }
+        #vista-perfil { z-index:99; }
+        .perfil-caja { max-width:640px; margin:0 auto; }
+        .perfil-cab { display:flex; gap:20px; align-items:center; flex-wrap:wrap; margin-bottom:24px; }
+        .perfil-cab img { width:96px; height:96px; border-radius:50%; }
+        .perfil-cab h2 { margin:0; }
+        .perfil-cab p { margin:4px 0; color:var(--texto-sec); }
+        .perfil-fav { display:block; width:100%; text-align:left; background:none; border:0; color:inherit; font:inherit; padding:12px; border-radius:8px; cursor:pointer; }
+        .perfil-fav:hover { background:rgba(255,255,255,.08); }
     </style>
 </head>
 <body class="is-paused">
@@ -669,6 +688,16 @@
                 </button>
             </div>
             <div class="busq-drop" id="busq-drop"></div>
+        </div>
+        <button class="tb-btn" id="btn-perfil" title="Tu perfil" aria-label="Tu perfil"></button>
+    </div>
+
+    <div id="vista-perfil" class="vista" aria-hidden="true">
+        <div class="perfil-caja">
+            <button class="btn-back" id="perfil-volver">Volver</button>
+            <div id="perfil-cuerpo"></div>
+            <div id="google-btn"></div>
+            <div id="perfil-favs"></div>
         </div>
     </div>
 
@@ -939,6 +968,7 @@
             ).join('');
         }
 
+        const enReposo = (fn, ms) => setTimeout(() => (window.requestIdleCallback || setTimeout)(fn), ms);
         async function init() {
             setImg(pImg, PLACEHOLDER);
             if (!albumes.length) mostrarSkeletons();
@@ -963,14 +993,14 @@
                 if (resConfig && resConfig.ok) {
                     const configData = leerTabla(await resConfig.text(), URL_CFG).filas;
                     if (configData[0] && configData[0][0]) {
-                        const thumbUrlFinal = limpiar(configData[0][0]);
+                        const thumbUrlFinal = limpiar(configData[0][0], false, 120);
                         document.documentElement.style.setProperty('--thumb-url', `url('${thumbUrlFinal}')`);
                     }
                 }
 
                 // Si hay canciones de SoundCloud, se deja su reproductor listo de antemano (primer play más rápido)
                 const primeraSC = canciones.find(c => esSoundCloud(urlDe(c)));
-                if (primeraSC) prepararSC(urlDe(primeraSC)).catch(() => {});
+                if (primeraSC) enReposo(() => prepararSC(urlDe(primeraSC)).catch(() => {}), 3000);
 
                 // Ayuda para revisar el Sheets: muestra en la consola (F12) qué canciones quedaron sin link
                 const sinLink = canciones.filter(c => !urlDe(c)).map(c => `${c[0]} - ${c[1]}`);
@@ -982,7 +1012,7 @@
                 grid.innerHTML = albumes.map(tarjetaHTML).join('');
                 pintarFilas();
                 actualizarTarjetas();
-                cargarNotasSalles();   // en segundo plano: no frena la carga de la página
+                enReposo(cargarNotasSalles, 1500);
             } catch (e) {
                 console.error("Error cargando datos", e);
                 grid.innerHTML = '<div class="estado-msg">No se pudo cargar la biblioteca. Revisá tu conexión y recargá la página.</div>';
@@ -1039,12 +1069,10 @@
             const pre = new Image();
             pre.onload = () => {
                 if (bgActual !== src) return;
-                bg.classList.add('fading');
-                setTimeout(() => {
-                    if (bgActual !== src) return;
-                    bg.style.backgroundImage = `url("${src}")`;
-                    bg.classList.remove('fading');
-                }, 450);
+                const c = document.createElement('canvas');
+                c.width = c.height = 16;
+                c.getContext('2d').drawImage(pre, 0, 0, 16, 16);
+                bg.replaceChildren(c);
             };
             pre.src = src;
         }
@@ -1527,7 +1555,7 @@
             const cans = canciones.filter(c => c[0].trim() == id.trim());
             albumActual = { alb, cans };
 
-            setImg($('alb-img'), limpiar(alb[3]));
+            setImg($('alb-img'), limpiar(alb[3], false, 500));
             $('alb-tit').innerText = alb[1];
             $('alb-art').innerHTML = artistasHTML(alb[2]);
             pintarNotaAlbum(alb);
@@ -2260,6 +2288,7 @@
 
         // ---------- FILAS DE LA PORTADA ----------
         const filas = document.createElement('div');
+        const previasFilas = [];
         grid.before(filas);
         const ficha = (datos, img, titulo, sub, redonda) => `<button type="button" class="ficha${redonda ? ' redonda' : ''}" ${datos}><img src="${esc(limpiar(img, false, 300))}" alt="" loading="lazy"><b>${esc(titulo)}</b><small>${esc(sub)}</small></button>`;
         function fila(titulo, refs) {
@@ -2272,8 +2301,10 @@
         function pintarFilas() {
             if (!albumes.length) return;
             const arts = [...artistas.values()].map(a => ficha(`data-artista="${esc(a.nombre)}"`, a.albumes[0][3], a.nombre, 'Artista', true)).join('');
-            filas.innerHTML = fila('Escuchado hace poco', escuchadas) + fila('Tus favoritas', favoritas)
-                + `<h2 class="fila-tit">Artistas</h2><div class="fila">${arts}</div><h2 class="fila-tit">Álbumes</h2>`;
+            const partes = [fila('Escuchado hace poco', escuchadas), fila('Tus favoritas', favoritas),
+                `<h2 class="fila-tit">Artistas</h2><div class="fila">${arts}</div><h2 class="fila-tit">Álbumes</h2>`];
+            if (!filas.children.length) filas.innerHTML = '<div></div><div></div><div></div>';
+            partes.forEach((h, n) => { if (previasFilas[n] !== h) filas.children[n].innerHTML = previasFilas[n] = h; });
         }
         filas.addEventListener('click', e => {
             const f = e.target.closest('.ficha');
@@ -2284,6 +2315,74 @@
         });
 
         if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+        // ---------- PERFIL E INICIO DE SESIÓN CON GOOGLE ----------
+        // Pegá acá tu ID de cliente OAuth (Google Cloud Console)
+        const GOOGLE_CLIENT_ID = '';
+        const ICONO_PERFIL = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9m0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5"/></svg>';
+        let usuario = cargar('bondiolas_usuario', null), gsi = null;
+        const vistaPerfil = $('vista-perfil');
+
+        // La librería de Google se descarga recién al abrir el perfil
+        const cargarGoogle = () => gsi || (gsi = new Promise((ok, mal) => {
+            const sc_ = document.createElement('script');
+            sc_.src = 'https://accounts.google.com/gsi/client';
+            sc_.onload = () => { google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: alIngresar }); ok(); };
+            sc_.onerror = () => { gsi = null; sc_.remove(); mal(); };
+            document.head.appendChild(sc_);
+        }));
+
+        function alIngresar({ credential }) {
+            const b64 = credential.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+            const d = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0))));
+            usuario = { nombre: d.name, email: d.email, foto: d.picture };
+            guardar('bondiolas_usuario', usuario);
+            pintarPerfil();
+        }
+        function salir() {
+            window.google?.accounts.id.disableAutoSelect();
+            usuario = null;
+            guardar('bondiolas_usuario', null);
+            pintarPerfil();
+        }
+        const fotoHTML = () => usuario?.foto ? `<img src="${esc(usuario.foto)}" alt="" referrerpolicy="no-referrer">` : ICONO_PERFIL;
+
+        function pintarPerfil() {
+            $('btn-perfil').innerHTML = fotoHTML();
+            if (!vistaPerfil.classList.contains('open')) return;
+            $('perfil-cuerpo').innerHTML = `<div class="perfil-cab">${usuario ? fotoHTML() : ''}<div>
+                <h2>${usuario ? esc(usuario.nombre) : 'Tu perfil'}</h2>
+                <p>${usuario ? esc(usuario.email) : 'Iniciá sesión para ver tu nombre y tu foto.'}</p>
+                <p>Favoritas: ${favoritas.length}. Escuchadas hace poco: ${escuchadas.length}.</p></div></div>
+                ${usuario ? '<button class="btn-back" id="perfil-salir">Cerrar sesión</button>' : ''}`;
+            $('perfil-favs').innerHTML = '<h3>Tus favoritas</h3>' + (favoritas.map((r, n) => buscarRef(r)
+                ? `<button type="button" class="perfil-fav" data-n="${n}">${esc(r.t)}</button>` : '').join('')
+                || '<p>Todavía no marcaste favoritas. Tocá el corazón en una canción.</p>');
+            const caja = $('google-btn');
+            caja.hidden = !!usuario;
+            if (usuario) return;
+            if (!GOOGLE_CLIENT_ID) { caja.textContent = 'Falta configurar el ID de cliente de Google.'; return; }
+            cargarGoogle()
+                .then(() => google.accounts.id.renderButton(caja, { theme: 'filled_black', shape: 'pill', size: 'large', text: 'signin_with', locale: 'es' }))
+                .catch(() => { caja.textContent = 'No se pudo cargar Google. Revisá tu conexión y volvé a abrir el perfil.'; });
+        }
+        function mostrarPerfil(abrir) {
+            if (abrir) { if (vista.classList.contains('open')) cerrarAlbum(); if (vistaArt.classList.contains('open')) cerrarArtista(); }
+            vistaPerfil.classList.toggle('open', abrir);
+            vistaPerfil.setAttribute('aria-hidden', String(!abrir));
+            document.body.classList.toggle('no-scroll', abrir);
+            if (abrir) pintarPerfil();
+        }
+        $('btn-perfil').onclick = () => mostrarPerfil(true);
+        $('perfil-volver').onclick = () => mostrarPerfil(false);
+        $('btn-home').addEventListener('click', () => mostrarPerfil(false));
+        vistaPerfil.addEventListener('click', e => {
+            if (e.target.id === 'perfil-salir') return salir();
+            const f = e.target.closest('.perfil-fav');
+            const x = f && buscarRef(favoritas[+f.dataset.n]);
+            if (x) reproducirCancion(x.alb, x.cans, x.i);
+        });
+        pintarPerfil();
 
         init().then(abrirDesdeEnlace);
     </script>
