@@ -681,6 +681,11 @@
 
         #form-album label { display:block; margin-bottom:14px; }
         #form-album input, #form-album textarea { display:block; width:100%; box-sizing:border-box; margin-top:6px; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,.2); background:#181818; color:#fff; font:inherit; }
+        #art-img { border-radius: 50%; object-fit: cover; }
+        .alb-head.con-banner { background-size: cover; background-position: center; padding: 80px 20px 20px; border-radius: 12px; }
+        #art-bio { white-space: pre-line; }
+        #form-perfil:not([hidden]) { display: grid; gap: 10px; max-width: 420px; margin: 12px 0; }
+        #form-perfil input, #form-perfil textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px; background: #1a1a1a; color: #fff; border: 1px solid #333; border-radius: 6px; }
     </style>
 </head>
 <body class="is-paused">
@@ -732,7 +737,20 @@
                 <span class="alb-label">Artista</span>
                 <h2 id="art-nom"></h2>
                 <p id="art-stats"></p>
+                <p id="art-bio"></p>
             </div>
+        </div>
+        <div id="art-mio" hidden>
+            <button type="button" class="btn-back" id="art-editar">Editar perfil</button>
+            <button type="button" class="btn-back" id="art-cuenta">Subir álbum y cuenta</button>
+            <form id="form-perfil" hidden>
+                <label>Nombre de artista<input name="nombre" required maxlength="60"></label>
+                <label>Link de tu foto (Drive)<input name="foto" type="url"></label>
+                <label>Link del banner (Drive)<input name="banner" type="url"></label>
+                <label>Biografía<textarea name="bio" rows="4" maxlength="500"></textarea></label>
+                <button class="btn-back">Guardar</button>
+                <p role="status"></p>
+            </form>
         </div>
         <h3 class="sec-tit">Álbumes</h3>
         <div class="grid" id="art-albumes"></div>
@@ -1614,7 +1632,8 @@
 
         // ---------- PERFIL DE ARTISTA ----------
         function verArtista(nombre) {
-            const ar = artistas.get(normArt(nombre || ''));
+            const k = normArt(nombre || ''), mio = !!miArtista && k === normArt(miArtista), p = perfiles[k] || {};
+            const ar = artistas.get(k) || (mio || perfiles[k] ? { nombre: mio ? miArtista : nombre, albumes: [] } : null);
             if (!ar) return;
             if (vista.classList.contains('open')) cerrarAlbum();   // el perfil queda debajo del álbum, así que se cierra el álbum
 
@@ -1622,7 +1641,8 @@
             const nCanciones = canciones.filter(c => ids.has(c[0].trim())).length;
             const nAlb = ar.albumes.length;
 
-            setImg($('art-img'), limpiar(ar.albumes[0][3]));
+            setImg($('art-img'), imagen(p.foto) || limpiar(ar.albumes[0]?.[3]));
+            pintarExtra(p, mio);
             $('art-nom').innerText = ar.nombre;
             $('art-stats').innerText = `${nAlb} ${nAlb === 1 ? 'álbum' : 'álbumes'} · ${nCanciones} ${nCanciones === 1 ? 'canción' : 'canciones'}`;
             $('art-albumes').innerHTML = ar.albumes.map(tarjetaHTML).join('');
@@ -2361,20 +2381,21 @@
             .catch(e => { fb = null; throw e; }));
 
         const salir = () => cargarFirebase().then(f => f.salir()).catch(e => console.error(e));
-        const fotoHTML = () => usuario?.foto ? `<img src="${esc(usuario.foto)}" alt="" referrerpolicy="no-referrer">` : ICONO_PERFIL;
+        const miFoto = () => usuario && (imagen(perfiles[normArt(miArtista)]?.foto, 200) || usuario.foto);
+        const fotoHTML = () => miFoto() ? `<img src="${esc(miFoto())}" alt="" referrerpolicy="no-referrer">` : ICONO_PERFIL;
 
         function pintarPerfil() {
             $('btn-perfil').innerHTML = fotoHTML();
+            pintarArtista();
             if (!vistaPerfil.classList.contains('open')) return;
             $('perfil-cuerpo').innerHTML = `<div class="perfil-cab">${usuario ? fotoHTML() : ''}<div>
-                <h2>${usuario ? esc(usuario.nombre) : 'Tu perfil'}</h2>
-                <p>${usuario ? esc(usuario.email) : 'Iniciá sesión para ver tu nombre y tu foto.'}</p>
+                <h2>${usuario ? esc(miArtista || usuario.nombre) : 'Tu perfil'}</h2>
+                <p>${usuario ? '' : 'Iniciá sesión para ver tu nombre y tu foto.'}</p>
                 <p>Favoritas: ${favoritas.length}. Escuchadas hace poco: ${escuchadas.length}.</p></div></div>
                 ${usuario ? '<button class="btn-back" id="perfil-salir">Cerrar sesión</button>' : ''}`;
             $('perfil-favs').innerHTML = '<h3>Tus favoritas</h3>' + (favoritas.map((r, n) => buscarRef(r)
                 ? `<button type="button" class="perfil-fav" data-n="${n}">${esc(r.t)}</button>` : '').join('')
                 || '<p>Todavía no marcaste favoritas. Tocá el corazón en una canción.</p>');
-            pintarArtista();
             const caja = $('google-btn');
             caja.hidden = !!usuario;
             if (usuario) return;
@@ -2395,7 +2416,28 @@
         // ---------- PERFIL DE ARTISTA Y SUBIDA DE ÁLBUMES ----------
         // Pegá acá la URL de la app web de Apps Script (termina en /exec)
         const URL_SUBIDAS = 'https://script.google.com/macros/s/AKfycbzyCUzhCEyQwwp_xPjlNuTldpOoBVvHe4adChJTbitYaET9yYWxykQWilhHfKju6W2r/exec';
-        let cuentaPintada = null;
+        let cuentaPintada = null, miArtista = '', perfiles = {};
+        const imagen = (url, ancho = 1600) => !url ? '' : /drive\.google/.test(url) ? limpiar(url, false, ancho) : url;
+
+        function pintarExtra(p, mio) {
+            const cab = $('art-nom').closest('.alb-head'), fondo = imagen(p.banner);
+            cab.classList.toggle('con-banner', !!fondo);
+            cab.style.backgroundImage = fondo ? `linear-gradient(transparent, rgba(0,0,0,.85)), url(${JSON.stringify(fondo)})` : '';
+            $('art-bio').innerText = p.bio || '';
+            $('art-mio').hidden = !mio;
+            const f = $('form-perfil');
+            f.hidden = true;
+            f.querySelector('[role=status]').textContent = '';
+            if (!mio) return;
+            f.elements.nombre.value = miArtista;
+            for (const c of ['foto', 'banner', 'bio']) f.elements[c].value = p[c] || '';
+        }
+        // Los perfiles son públicos: los ve cualquiera, con o sin sesión
+        fetch(URL_SUBIDAS).then(r => r.json()).then(j => {
+            perfiles = j.perfiles || {};
+            pintarPerfil();
+            if (vistaArt.classList.contains('open')) verArtista($('art-nom').innerText);
+        }).catch(e => console.error(e));
 
         async function pedir(datos) {
             const token = await (await cargarFirebase()).token();
@@ -2408,6 +2450,8 @@
             const email = usuario?.email || '';
             if (email === cuentaPintada) return;
             cuentaPintada = email;
+            const previo = cargar('bondiolas_artista', null);
+            miArtista = email && previo?.email === email ? previo.artista : '';
             const caja = $('perfil-artista');
             caja.innerHTML = '';
             if (!email || !URL_SUBIDAS || !FIREBASE_CONFIG.apiKey) return;
@@ -2415,7 +2459,10 @@
             try {
                 const { artista } = await pedir({ accion: 'yo' });
                 if (email !== cuentaPintada) return;
-                if (!artista) { caja.innerHTML = `<p>Tu cuenta todavía no está conectada a un artista. Pasale tu mail (${esc(email)}) al administrador.</p>`; return; }
+                miArtista = artista || '';
+                guardar('bondiolas_artista', { email, artista: miArtista });
+                pintarPerfil();
+                if (!artista) { caja.innerHTML = `<p>Tu cuenta todavía no está conectada a un artista. Pasale tu mail al administrador.</p>`; return; }
                 caja.innerHTML = `<h3>Sos ${esc(artista)}</h3>
                     <button type="button" class="perfil-fav" id="ver-artista">Ver mi perfil de artista</button>
                     <form id="form-album">
@@ -2460,7 +2507,34 @@
             document.body.classList.toggle('no-scroll', abrir);
             if (abrir) pintarPerfil();
         }
-        $('btn-perfil').onclick = () => mostrarPerfil(true);
+        $('btn-perfil').onclick = () => {
+            if (!usuario || !miArtista) return mostrarPerfil(true);
+            mostrarPerfil(false);
+            verArtista(miArtista);
+        };
+        $('art-cuenta').onclick = () => { cerrarArtista(); mostrarPerfil(true); };
+        $('art-editar').onclick = () => { $('form-perfil').hidden = !$('form-perfil').hidden; };
+        $('form-perfil').onsubmit = async e => {
+            e.preventDefault();
+            const f = e.target, boton_ = f.querySelector('button'), aviso = f.querySelector('[role=status]');
+            boton_.disabled = true; aviso.textContent = 'Guardando…';
+            try {
+                const d = { nombre: f.elements.nombre.value.trim(), foto: f.foto.value.trim(), banner: f.banner.value.trim(), bio: f.bio.value.trim() };
+                await pedir({ accion: 'editar', ...d });
+                const renombrado = d.nombre !== miArtista;
+                delete perfiles[normArt(miArtista)];
+                miArtista = d.nombre;
+                perfiles[normArt(miArtista)] = d;
+                guardar('bondiolas_artista', { email: usuario.email, artista: miArtista });
+                cuentaPintada = null;
+                pintarPerfil();
+                verArtista(miArtista);
+                aviso.textContent = renombrado ? 'Guardado. Tus álbumes muestran el nombre nuevo en unos minutos, al recargar.' : 'Guardado.';
+            } catch (err) {
+                aviso.textContent = err.message;
+            }
+            boton_.disabled = false;
+        };
         $('perfil-volver').onclick = () => mostrarPerfil(false);
         $('btn-home').addEventListener('click', () => mostrarPerfil(false));
         vistaPerfil.addEventListener('click', e => {
