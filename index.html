@@ -858,6 +858,11 @@
         // --- AQUÍ PEGA EL ENLACE DE LA PESTAÑA "CONFIG" ---
         const URL_CFG = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRSeiWFIXNf9Xvg2kBMH9VUoQzZzpAAVmcXg2T6PtO-gip5nj0sx2QlTF2LKNHerqqvM2TJZnjLfeGz/pub?gid=1912040231&single=true&output=tsv";
 
+        // --- AQUÍ PEGÁ EL ENLACE DE LA PESTAÑA "Config2" (o solo su número de gid) ---
+        const ENLACE_CFG2 = "";
+        const gidCfg2 = (ENLACE_CFG2.match(/gid=(\d+)/) || ENLACE_CFG2.match(/^\s*(\d+)\s*$/) || [])[1];
+        const URL_CFG2 = gidCfg2 ? URL_CFG.replace(/gid=\d+/, 'gid=' + gidCfg2) : '';
+
         // Imagen de reemplazo (antes usaba via.placeholder.com, que ya no funciona)
         const PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#1a1a1a"/>' +
@@ -999,10 +1004,39 @@
             ).join('');
         }
 
+        // ---------- HOJA "Config2": columnas clave | valor ----------
+        // Para sumar una opción nueva: agregá la fila en el Sheets y acá qué hace esa clave con su valor.
+        const OPCIONES_CONFIG = {
+            favicon_url: valor => {
+                let icono = document.querySelector('link[rel="icon"]');
+                if (!icono) {
+                    icono = document.createElement('link');
+                    icono.rel = 'icon';
+                    document.head.appendChild(icono);
+                }
+                icono.href = imagen(valor, 128);
+            }
+        };
+        async function cargarConfig2() {
+            if (!URL_CFG2) return;
+            try {
+                const { cab, filas } = leerTabla(await (await traerHoja(URL_CFG2)).text(), URL_CFG2);
+                const colClave = cab.findIndex(h => normTxt(h) === 'clave'), colValor = cab.findIndex(h => normTxt(h) === 'valor');
+                if (colClave < 0 || colValor < 0) throw new Error('faltan las columnas "clave" y "valor"');
+                filas.forEach(f => {
+                    const clave = normTxt(f[colClave]), valor = (f[colValor] || '').trim();
+                    if (valor && Object.hasOwn(OPCIONES_CONFIG, clave)) OPCIONES_CONFIG[clave](valor);
+                });
+            } catch (e) {
+                console.warn('[Bondiolas] No se pudo leer Config2 (¿está publicada en la web?) →', e);
+            }
+        }
+
         const enReposo = (fn, ms) => setTimeout(() => (window.requestIdleCallback || setTimeout)(fn), ms);
         async function init() {
             setImg(pImg, PLACEHOLDER);
             if (!albumes.length) mostrarSkeletons();
+            cargarConfig2();   // va aparte: si falla, la biblioteca carga igual
             try {
                 const [resA, resC, resConfig] = await Promise.all([
                     traerHoja(URL_ALB),
