@@ -1031,7 +1031,7 @@
 
                 // Si hay canciones de SoundCloud, se deja su reproductor listo de antemano (primer play más rápido)
                 const primeraSC = canciones.find(c => esSoundCloud(urlDe(c)));
-                if (primeraSC) enReposo(() => prepararSC(urlDe(primeraSC)).catch(() => {}), 3000);
+                if (primeraSC) enReposo(() => precalentarSC(urlDe(primeraSC)), 3000);
 
                 // Ayuda para revisar el Sheets: muestra en la consola (F12) qué canciones quedaron sin link
                 const sinLink = canciones.filter(c => !urlDe(c)).map(c => `${c[0]} - ${c[1]}`);
@@ -1125,7 +1125,12 @@
         let reproduciendo = null;   // { alb, cans, i } -> qué álbum y qué canción está sonando
 
         // --- SoundCloud (reproductor oficial invisible, controlado por JS) ---
-        let sc = null, scListo = null, scApi = null, scToken = 0;
+        // Cada canción usa un reproductor nuevo y el anterior se elimina: así una canción vieja no puede volver a sonar sola.
+        let sc = null, scFrame = null, scApi = null, scToken = 0;
+        let scListo = false;      // el reproductor actual ya acepta órdenes
+        let scCargando = false;   // se pidió una canción y todavía no empezó a sonar
+        let scQuiere = false;     // lo último que pidió el usuario: true = sonar, false = pausa
+        let scEspera = 0;
         let scSonando = false, scPos = 0, scT = 0, scDur = 0;
 
         function cargarSCApi() {
@@ -1140,9 +1145,41 @@
 
         const SC_OPCIONES = 'auto_play=false&visual=false&show_artwork=false&show_comments=false&show_user=false&buying=false&sharing=false&download=false&show_teaser=false';
 
-        function leerDuracionSC() {
+        // Elimina el reproductor de SoundCloud por completo (corta el audio sí o sí, aunque estuviera cargando)
+        function destruirSC() {
+            scToken++;
+            clearTimeout(scEspera);
+            if (scFrame) scFrame.remove();
+            sc = scFrame = null;
+            scListo = scCargando = scQuiere = scSonando = false;
+        }
+
+        function crearFrameSC(url) {
+            const f = document.createElement('iframe');
+            f.id = 'sc-frame';
+            f.title = 'SoundCloud';
+            f.allow = 'autoplay; encrypted-media';
+            f.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&${SC_OPCIONES}`;
+            document.body.appendChild(f);
+            return scFrame = f;
+        }
+
+        // Deja en caché los archivos de SoundCloud para que el primer play sea más rápido (no reproduce nada)
+        function precalentarSC(url) {
+            if (modo === 'sc' || scFrame) return;
+            cargarSCApi().catch(() => {});
+            crearFrameSC(url);
+        }
+
+        function terminarCargaSC() {
+            clearTimeout(scEspera);
+            scCargando = false;
+            btnPlay.classList.remove('loading');
+        }
+
+        function leerDuracionSC(vigente) {
             sc.getDuration(ms => {
-                if (!ms) return;
+                if (!vigente() || !ms) return;
                 scDur = ms / 1000;
                 progressBar.max = scDur;
                 tTotal.innerText = formatTime(scDur);
@@ -1150,88 +1187,102 @@
             });
         }
 
-        function prepararSC(urlInicial) {
-            if (scListo) return scListo;
-            scListo = cargarSCApi().then(() => new Promise(res => {
-                const f = document.createElement('iframe');
-                f.id = 'sc-frame';
-                f.title = 'SoundCloud';
-                f.allow = 'autoplay; encrypted-media';
-                f.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(urlInicial)}&${SC_OPCIONES}`;
-                document.body.appendChild(f);
+        async function reproducirSC(url) {
+            destruirSC();
+            const token = scToken;
+            const vigente = () => token === scToken && modo === 'sc';   // false si ya se eligió otra canción
+            scPos = 0; scDur = 0;
+            scCargando = scQuiere = true;
+            btnPlay.classList.add('loading');
+            setEstado(true);
 
-                sc = SC.Widget(f);
-                const E = SC.Widget.Events;
-                sc.bind(E.READY, () => { aplicarVolumen(); res(); });
-                sc.bind(E.PLAY, () => {
-                    if (modo !== 'sc') { sc.pause(); return; }
-                    scSonando = true; scT = performance.now();
-                    btnPlay.classList.remove('loading');
-                    if (!scDur) leerDuracionSC();
-                    setEstado(true);
+            try { await cargarSCApi(); }
+            catch (e) {
+                console.error(e);
+                if (vigente()) { terminarCargaSC(); setEstado(false); }
+                return;
+            }
+            if (!vigente()) return;
+
+            const w = sc = SC.Widget(crearFrameSC(url));
+            const E = SC.Widget.Events;
+            const escuchar = (ev, fn) => w.bind(ev, e => { if (vigente()) fn(e); });
+
+            escuchar(E.READY, () => {
+                if (scListo) return;
+                scListo = true;
+                aplicarVolumen();
+                leerDuracionSC(vigente);
+                if (scQuiere) arrancarSC();
+                // Si la canción no tiene letra en el Sheets, se usa la descripción de SoundCloud
+                if (!letraActual) w.getCurrentSound(snd => {
+                    if (vigente() && !letraActual) mostrarDescripcionSC(snd && snd.description);
                 });
-                sc.bind(E.PAUSE, () => {
-                    if (modo !== 'sc') return;
-                    scSonando = false;
-                    setEstado(false);
-                });
-                sc.bind(E.FINISH, () => {
-                    if (modo !== 'sc') return;
-                    if (modoRepetir === 'cancion') { scPos = 0; scT = performance.now(); sc.seekTo(0); sc.play(); }
-                    else { scSonando = false; scPos = scDur; setEstado(false); pintarProgreso(scDur); alTerminar(); }
-                });
-                sc.bind(E.LOAD_PROGRESS, e => {
-                    if (modo === 'sc' && e && e.loadedProgress != null) progressBar.style.setProperty('--buffer', e.loadedProgress * 100 + '%');
-                });
-                sc.bind(E.PLAY_PROGRESS, e => {
-                    if (modo !== 'sc') return;
-                    scPos = e.currentPosition / 1000;
-                    scT = performance.now();
-                });
-                sc.bind(E.ERROR, () => {
-                    btnPlay.classList.remove('loading');
-                    console.error('SoundCloud no pudo reproducir esta canción (¿es privada o tiene bloqueado el embed?)');
-                });
-            }));
-            scListo.catch(e => { console.error(e); scListo = null; });
-            return scListo;
+            });
+            escuchar(E.PLAY, () => {
+                if (scCargando && !scQuiere) { w.pause(); return; }   // se pausó mientras cargaba
+                terminarCargaSC();
+                quitarBotonEnlace();
+                scQuiere = scSonando = true; scT = performance.now();
+                if (!scDur) leerDuracionSC(vigente);
+                setEstado(true);
+            });
+            escuchar(E.PAUSE, () => {
+                if (scCargando) return;
+                scQuiere = scSonando = false;
+                setEstado(false);
+            });
+            escuchar(E.FINISH, () => {
+                if (modoRepetir === 'cancion') { scPos = 0; scT = performance.now(); w.seekTo(0); w.play(); }
+                else { scSonando = false; scPos = scDur; setEstado(false); pintarProgreso(scDur); alTerminar(); }
+            });
+            escuchar(E.LOAD_PROGRESS, e => {
+                if (e && e.loadedProgress != null) progressBar.style.setProperty('--buffer', e.loadedProgress * 100 + '%');
+            });
+            escuchar(E.PLAY_PROGRESS, e => {
+                scPos = e.currentPosition / 1000;
+                scT = performance.now();
+            });
+            escuchar(E.ERROR, () => {
+                terminarCargaSC();
+                scQuiere = scSonando = false;
+                setEstado(false);
+                console.error('SoundCloud no pudo reproducir esta canción (¿es privada o tiene bloqueado el embed?)');
+            });
         }
 
-        async function reproducirSC(url) {
-            const token = ++scToken;
-            btnPlay.classList.add('loading');
-            scSonando = false; scPos = 0; scDur = 0;
-            try { await prepararSC(url); } catch { btnPlay.classList.remove('loading'); return; }
-            if (token !== scToken || modo !== 'sc') return;
-            sc.load(url, {
-                auto_play: true, visual: false, show_artwork: false, show_comments: false, show_user: false,
-                callback: () => {
-                    if (token !== scToken || modo !== 'sc') return;
-                    leerDuracionSC();
-                    aplicarVolumen();
-                    sc.play();
-                    // Si la canción no tiene letra en el Sheets, se usa la descripción de SoundCloud
-                    if (!letraActual) sc.getCurrentSound(snd => {
-                        if (token !== scToken || letraActual) return;
-                        mostrarDescripcionSC(snd && snd.description);
-                    });
-                }
-            });
+        function arrancarSC() {
+            sc.play();
+            if (!scCargando) return;
+            // Si el navegador no la dejó arrancar, el botón vuelve a "play" para tocarlo de nuevo
+            clearTimeout(scEspera);
+            scEspera = setTimeout(() => { terminarCargaSC(); scQuiere = false; setEstado(false); }, 8000);
+        }
+        function playSC() {
+            if (!sc && !scCargando) { reproducirSC(urlSonando); return; }   // había fallado la carga: reintenta
+            scQuiere = true;
+            if (scCargando) { btnPlay.classList.add('loading'); setEstado(true); }
+            if (scListo) arrancarSC();
+        }
+        function pausarSC() {
+            scQuiere = false;
+            if (scCargando) { clearTimeout(scEspera); btnPlay.classList.remove('loading'); setEstado(false); }
+            if (scListo) sc.pause();
         }
 
         // --- Interfaz común: el resto del código no necesita saber de dónde viene el audio ---
         const motor = {
-            get pausado()  { return modo === 'sc' ? !scSonando : audio.paused; },
+            get pausado()  { return modo === 'sc' ? !(scCargando ? scQuiere : scSonando) : audio.paused; },
             get duracion() { return modo === 'sc' ? scDur : audio.duration; },
             get tiempo() {
                 if (modo !== 'sc') return audio.currentTime;
                 const t = scSonando ? scPos + (performance.now() - scT) / 1000 : scPos; // interpolado para que la barra vaya fluida
                 return scDur ? Math.min(t, scDur) : t;
             },
-            play()  { if (modo === 'sc') { sc && sc.play(); } else audio.play().catch(() => {}); },
-            pause() { if (modo === 'sc') { sc && sc.pause(); } else audio.pause(); },
+            play()  { if (modo === 'sc') playSC(); else audio.play().catch(() => {}); },
+            pause() { clearTimeout(proximaId); if (modo === 'sc') pausarSC(); else audio.pause(); },
             seek(t) {
-                if (modo === 'sc') { if (!sc) return; sc.seekTo(t * 1000); scPos = t; scT = performance.now(); }
+                if (modo === 'sc') { if (!scListo) return; sc.seekTo(t * 1000); scPos = t; scT = performance.now(); }
                 else seekAudio(t);
             }
         };
@@ -1307,8 +1358,8 @@
         }
 
         function cambiarModo(nuevo) {
-            if (modo === 'sc') { scToken++; sc && sc.pause(); scSonando = false; }
-            else { audio.pause(); }
+            destruirSC();
+            audio.pause();
             modo = nuevo;
         }
 
@@ -1376,6 +1427,8 @@
         }
 
         function sonar(t, art, url, img, alb = null, letra = '') {
+            quitarBotonEnlace();
+            clearTimeout(proximaId);   // si estaba por pasar sola a la siguiente, manda lo que se eligió ahora
             $('p-tit').innerText = t;
             $('p-art').innerHTML = artistasHTML(art);
             reanimar($('p-text'), 'pop');
@@ -1490,9 +1543,11 @@
             }
         }
 
+        let proximaId = 0;
         function alTerminar() {
             if (modoRepetir === 'cancion') return;   // (ya se repite sola)
-            setTimeout(siguiente, 300);             // pequeña pausa entre canciones
+            clearTimeout(proximaId);
+            proximaId = setTimeout(() => siguiente(), 300);   // pequeña pausa entre canciones
         }
 
         // El estado del botón sigue al audio real (no se desincroniza nunca)
@@ -1583,6 +1638,7 @@
         function verAlbum(id) {
             const alb = albumes.find(a => a[0].trim() == id.trim());
             if (!alb) return;
+            quitarBotonEnlace();
             const cans = canciones.filter(c => c[0].trim() == id.trim());
             albumActual = { alb, cans };
 
@@ -1625,6 +1681,7 @@
         }
 
         function cerrarAlbum() {
+            quitarBotonEnlace();
             vista.classList.remove('open');
             vista.setAttribute('aria-hidden', 'true');
             actualizarScroll();   // si venías de un perfil, volvés a él
@@ -2100,6 +2157,15 @@
         // Si la pestaña no se ve, se frenan las animaciones decorativas (ahorra batería y CPU)
         document.addEventListener('visibilitychange', () => document.body.classList.toggle('oculta', document.hidden));
 
+        // Botón "Reproducir ..." del enlace directo: se va al sonar algo, al cambiar de canción o al salir del álbum
+        let botonEnlace = null, esperaEnlace = 0;
+        function quitarBotonEnlace() {
+            clearTimeout(esperaEnlace);
+            if (botonEnlace) botonEnlace.remove();
+            botonEnlace = null;
+        }
+        audio.addEventListener('playing', quitarBotonEnlace);
+
         // Enlace directo: ?album=ID&tema=Nombre abre el álbum y reproduce ese tema
         function abrirDesdeEnlace() {
             const q = new URLSearchParams(location.search), id = (q.get('album') || '').trim(), tema = normTxt(q.get('tema'));
@@ -2110,14 +2176,12 @@
             if (i < 0 || !urlDe(cans[i])) return;
             reproducirCancion(alb, cans, i);
             // si el navegador no dejó arrancar solo, se muestra un botón para tocar
-            setTimeout(() => {
-                if (tActual.innerText.trim() !== '0:00') return;
-                const b = document.createElement('button');
+            esperaEnlace = setTimeout(() => {
+                const b = botonEnlace = document.createElement('button');
                 b.textContent = '▶ Reproducir ' + cans[i][1];
                 b.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:9999;padding:18px 28px;border:0;border-radius:999px;background:#007a0e;color:#fff;font:700 1.1rem sans-serif;cursor:pointer;box-shadow:0 10px 40px #000c;max-width:90vw';
-                b.onclick = () => { b.remove(); reproducirCancion(alb, cans, i); };
+                b.onclick = () => { quitarBotonEnlace(); reproducirCancion(alb, cans, i); };
                 document.body.appendChild(b);
-                audio.addEventListener('playing', () => b.remove(), { once: true });
             }, 3000);
         }
 
