@@ -685,7 +685,23 @@
         .alb-head.con-banner { background-size: cover; background-position: center; padding: 80px 20px 20px; border-radius: 12px; }
         #art-bio { white-space: pre-line; }
         #form-perfil:not([hidden]) { display: grid; gap: 10px; max-width: 420px; margin: 12px 0; }
-        #form-perfil input, #form-perfil textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px; background: #1a1a1a; color: #fff; border: 1px solid #333; border-radius: 6px; }
+        /* ---------- BOTÓN DE PLAY: solo el ícono, sin círculo ---------- */
+        .play-main { background: none !important; width: auto; height: auto; padding: 0; color: #fff; border-radius: 0; }
+        .play-main svg { width: 40px; height: 40px; }
+        .play-main .p-icon-play { margin-left: 0; }
+        .play-main:hover { color: var(--play); filter: none; }
+        .play-main:active { transform: scale(0.9); }
+        @media (max-width: 600px) { .play-main svg { width: 34px; height: 34px; } }
+
+        /* Play de las tarjetas de álbum: también solo el ícono (con sombra para que se vea sobre la portada) */
+        .card-play { background: none !important; box-shadow: none; width: auto; height: auto; border-radius: 0; }
+        .card-play svg { width: 44px; height: 44px; filter: drop-shadow(0 2px 6px rgba(0,0,0,.7)); transition: transform .15s var(--ease); }
+        .card-play .ic-play { margin-left: 0; }
+        .card-play:hover { filter: none; }
+        .card-play:hover svg { transform: scale(1.1); }
+        .card-play:hover svg path { fill: var(--play); }
+        @media (max-width: 600px) { .card-play { width: auto; height: auto; } .card-play svg { width: 36px; height: 36px; } }
+                #form-perfil input, #form-perfil textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px; background: #1a1a1a; color: #fff; border: 1px solid #333; border-radius: 6px; }
     </style>
 </head>
 <body class="is-paused">
@@ -2500,13 +2516,20 @@
         };
         const ICONO_PERFIL = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9m0 2c-4 0-8 2-8 5v2h16v-2c0-3-4-5-8-5"/></svg>';
         let usuario = cargar('bondiolas_usuario', null), fb = null;
+        // Le pide al navegador que no borre los datos de la página (sesión, favoritas, volumen…) para liberar espacio
+        try { navigator.storage?.persist?.(); } catch (_) {}
         const vistaPerfil = $('vista-perfil');
 
         // Firebase se descarga recién al abrir el perfil (o en reposo, si ya habías iniciado sesión)
         const FB_URL = 'https://www.gstatic.com/firebasejs/13.4.0/';
         const cargarFirebase = () => fb || (fb = Promise.all([import(FB_URL + 'firebase-app.js'), import(FB_URL + 'firebase-auth.js')])
             .then(([app, a]) => {
-                const auth = a.getAuth(app.initializeApp(FIREBASE_CONFIG));
+                // La sesión se guarda en dos lugares del navegador (IndexedDB y localStorage) para que no se pierda
+                // al actualizar el index ni al cerrar el navegador; si uno falla, queda el otro.
+                const auth = a.initializeAuth(app.initializeApp(FIREBASE_CONFIG), {
+                    persistence: [a.indexedDBLocalPersistence, a.browserLocalPersistence],
+                    popupRedirectResolver: a.browserPopupRedirectResolver
+                });
                 auth.languageCode = 'es';
                 a.onAuthStateChanged(auth, u => {
                     usuario = u ? { nombre: u.displayName || 'Sin nombre', email: u.email, foto: u.photoURL } : null;
