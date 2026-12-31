@@ -858,10 +858,16 @@
         // --- AQUÍ PEGA EL ENLACE DE LA PESTAÑA "CONFIG" ---
         const URL_CFG = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRSeiWFIXNf9Xvg2kBMH9VUoQzZzpAAVmcXg2T6PtO-gip5nj0sx2QlTF2LKNHerqqvM2TJZnjLfeGz/pub?gid=1912040231&single=true&output=tsv";
 
-        // --- AQUÍ PEGÁ EL ENLACE DE LA PESTAÑA "Config2" (o solo su número de gid) ---
+        // --- HOJA "Config2" (columnas clave | valor) ---
+        // Se busca sola por su nombre. Si algún día no carga, pegá acá el número de gid de esa pestaña
+        // (aparece al final de la dirección del Sheets cuando la abrís: ...#gid=123456789).
         const ENLACE_CFG2 = "";
+        const ID_SHEETS = "1e6r2ghb-Njpey616QcoFBgKXMlaa5s1olJ1TwUr3wgk";   // el ID de tu Google Sheets (de la dirección /d/.../edit)
+        const NOMBRE_CFG2 = "Config2";
         const gidCfg2 = (ENLACE_CFG2.match(/gid=(\d+)/) || ENLACE_CFG2.match(/^\s*(\d+)\s*$/) || [])[1];
-        const URL_CFG2 = gidCfg2 ? URL_CFG.replace(/gid=\d+/, 'gid=' + gidCfg2) : '';
+        const URL_CFG2 = gidCfg2
+            ? URL_CFG.replace(/gid=\d+/, 'gid=' + gidCfg2)
+            : `https://docs.google.com/spreadsheets/d/${ID_SHEETS}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(NOMBRE_CFG2)}`;
 
         // Imagen de reemplazo (antes usaba via.placeholder.com, que ya no funciona)
         const PLACEHOLDER = "data:image/svg+xml," + encodeURIComponent(
@@ -1008,15 +1014,18 @@
         // Para sumar una opción nueva: agregá la fila en el Sheets y acá qué hace esa clave con su valor.
         const OPCIONES_CONFIG = {
             favicon_url: valor => {
-                let icono = document.querySelector('link[rel="icon"]');
-                if (!icono) {
-                    icono = document.createElement('link');
-                    icono.rel = 'icon';
-                    document.head.appendChild(icono);
-                }
-                icono.href = imagen(valor, 128);
+                const href = /drive\.google|docs\.google/.test(valor) ? limpiar(valor, false, 128) : valor;
+                ponerFavicon(href);
+                try { localStorage.setItem('bondiolas_favicon', JSON.stringify(href)); } catch (_) {}
             }
         };
+        // El último favicon queda guardado para ponerlo al instante la próxima vez
+        try { const f = JSON.parse(localStorage.getItem('bondiolas_favicon')); if (f) ponerFavicon(f); } catch (_) {}
+        function ponerFavicon(href) {
+            let icono = document.querySelector('link[rel="icon"]');
+            if (!icono) { icono = document.createElement('link'); icono.rel = 'icon'; document.head.appendChild(icono); }
+            icono.href = href;
+        }
         async function cargarConfig2() {
             if (!URL_CFG2) return;
             try {
@@ -1028,7 +1037,7 @@
                     if (valor && Object.hasOwn(OPCIONES_CONFIG, clave)) OPCIONES_CONFIG[clave](valor);
                 });
             } catch (e) {
-                console.warn('[Bondiolas] No se pudo leer Config2 (¿está publicada en la web?) →', e);
+                console.warn('[Bondiolas] No se pudo leer Config2 → pegá el gid de esa pestaña en ENLACE_CFG2 (arriba de todo en el código).', e);
             }
         }
 
