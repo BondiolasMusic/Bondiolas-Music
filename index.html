@@ -553,7 +553,7 @@
 
         audio { display: none; }
         /* Reproductor de SoundCloud: existe pero no se ve */
-        #sc-frame { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
+        #sc-frame, .sc-pre { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
 
         /* ---------- RESPONSIVE (celular) ---------- */
         @media (max-width: 640px) {
@@ -632,11 +632,11 @@
     
         .fila-tit { font-size:1.2rem; margin:20px 40px 10px; }
         .fila { display:flex; gap:16px; overflow-x:auto; padding:0 40px 4px; scrollbar-width:none; }
-        .ficha { flex:0 0 130px; background:none; border:0; padding:0; color:inherit; text-align:left; cursor:pointer; }
+        .ficha { flex:0 0 130px; width:130px; min-width:0; max-width:130px; overflow:hidden; background:none; border:0; padding:0; color:inherit; text-align:left; cursor:pointer; }
         .ficha img { width:130px; height:130px; object-fit:cover; border-radius:6px; }
         .ficha.redonda img { border-radius:50%; }
         .ficha.redonda { text-align:center; }
-        .ficha b, .ficha small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .ficha b, .ficha small { display:block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .ficha b { font-size:.9rem; font-weight:600; margin-top:8px; }
         .ficha small { color:var(--texto-sec); }
         .btn-fav path { fill:none; }
@@ -773,7 +773,7 @@
     <aside id="panel-info" aria-hidden="true">
         <div class="pi-top">
             <span class="pi-label">Sonando ahora</span>
-            <button class="pi-cerrar" onclick="cerrarPanel()" title="Cerrar">
+            <button class="pi-cerrar" onclick="togglePanel()" title="Cerrar">
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/></svg>
             </button>
         </div>
@@ -782,7 +782,7 @@
                 <img id="pi-img" class="fade-img" alt="">
                 <h3 id="pi-tit"></h3>
                 <div id="pi-art" class="pi-art"></div>
-                <div class="pi-alb">Álbum · <span id="pi-alb" class="pi-alb-link"></span></div>
+                <div class="pi-alb" id="pi-alb-fila">Álbum · <span id="pi-alb" class="pi-alb-link"></span></div>
                 <div id="pi-nota" hidden></div>
                 <a id="pi-sc" class="pi-sc" target="_blank" rel="noopener" hidden>
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -1199,10 +1199,28 @@
         }
 
         // Deja en caché los archivos de SoundCloud para que el primer play sea más rápido (no reproduce nada)
-        function precalentarSC(url) {
-            if (modo === 'sc' || scFrame) return;
-            cargarSCApi().catch(() => {});
-            crearFrameSC(url);
+        function precalentarSC(url) { precargarSC(url); }
+
+        // PRECARGA: se prepara (sin sonar) el reproductor de la canción que probablemente vas a poner
+        // (al pasar el mouse, la próxima de la lista, la última que escuchaste). Si después la elegís, arranca al instante.
+        let scPre = null;   // { url, frame, w, listo }
+        function descartarPreSC() { if (scPre && scPre.frame) scPre.frame.remove(); scPre = null; }
+        async function precargarSC(url) {
+            url = (url || '').trim();
+            if (!esSoundCloud(url) || (scPre && scPre.url === url) || (modo === 'sc' && urlSonando === url && sc)) return;
+            descartarPreSC();
+            const p = scPre = { url, frame: null, w: null, listo: false };
+            try { await cargarSCApi(); } catch (_) { if (scPre === p) scPre = null; return; }
+            if (scPre !== p) return;
+            const f = document.createElement('iframe');
+            f.className = 'sc-pre';
+            f.title = 'SoundCloud';
+            f.allow = 'autoplay; encrypted-media';
+            f.src = `https://w.soundcloud.com/player/?url=${encodeURIComponent(url)}&${SC_OPCIONES}`;
+            document.body.appendChild(f);
+            p.frame = f;
+            p.w = SC.Widget(f);
+            p.w.bind(SC.Widget.Events.READY, () => { p.listo = true; });
         }
 
         function terminarCargaSC() {
@@ -1238,11 +1256,20 @@
             }
             if (!vigente()) return;
 
-            const w = sc = SC.Widget(crearFrameSC(url));
             const E = SC.Widget.Events;
+            let w, yaListo = false;
+            if (scPre && scPre.url === url && scPre.w) {
+                // ya estaba precargado: se usa ese mismo reproductor (no hay que esperar a que cargue)
+                scFrame = scPre.frame; scFrame.className = ''; scFrame.id = 'sc-frame';
+                w = sc = scPre.w; yaListo = scPre.listo;
+                try { w.unbind(E.READY); } catch (_) {}
+                scPre = null;
+            } else {
+                w = sc = SC.Widget(crearFrameSC(url));
+            }
             const escuchar = (ev, fn) => w.bind(ev, e => { if (vigente()) fn(e); });
 
-            escuchar(E.READY, () => {
+            const alListo = () => {
                 if (scListo) return;
                 scListo = true;
                 aplicarVolumen();
@@ -1252,7 +1279,9 @@
                 if (!letraActual) w.getCurrentSound(snd => {
                     if (vigente() && !letraActual) mostrarDescripcionSC(snd && snd.description);
                 });
-            });
+            };
+            escuchar(E.READY, alListo);
+            if (yaListo) setTimeout(() => { if (vigente()) alListo(); }, 0);
             escuchar(E.PLAY, () => {
                 if (scCargando && !scQuiere) { w.pause(); return; }   // se pausó mientras cargaba
                 terminarCargaSC();
@@ -1415,7 +1444,11 @@
 
         function abrirPanel()  { document.body.classList.add('panel-open'); panel.setAttribute('aria-hidden', 'false'); $('btn-panel').classList.add('active'); }
         function cerrarPanel() { document.body.classList.remove('panel-open'); panel.setAttribute('aria-hidden', 'true'); $('btn-panel').classList.remove('active'); }
-        function togglePanel() { if (!urlSonando) return; document.body.classList.contains('panel-open') ? cerrarPanel() : abrirPanel(); }
+        function togglePanel() {
+            const abrir = !document.body.classList.contains('panel-open');
+            abrir ? abrirPanel() : cerrarPanel();
+            try { localStorage.setItem('bondiolas_panel', JSON.stringify(abrir)); } catch (_) {}
+        }
 
         function ponerLetra(titulo, texto, vacioMsg) {
             const el = $('pi-letra');
@@ -1428,7 +1461,8 @@
             ponerLetra('Descripción', desc, 'Esta canción todavía no tiene letra ni descripción.');
         }
 
-        function mostrarInfo(t, art, url, imgF, alb, letra) {
+        function mostrarInfo(t, art, url, imgF, alb, letra, sinAbrir) {
+            $('pi-alb-fila').hidden = false;
             setImg($('pi-img'), imgF);
             $('pi-tit').innerText = t;
             $('pi-art').innerHTML = artistasHTML(art);
@@ -1449,7 +1483,7 @@
 
             panel.querySelector('.pi-scroll').scrollTop = 0;
             reanimar($('pi-contenido'), 'pop');
-            abrirPanel();
+            if (!sinAbrir) abrirPanel();
         }
 
         $('pi-alb').addEventListener('click', e => { const id = e.currentTarget.dataset.id; if (id) verAlbum(id); });
@@ -2644,7 +2678,143 @@
         pintarPerfil();
         if (usuario && FIREBASE_CONFIG.apiKey) enReposo(() => cargarFirebase().catch(() => {}), 2000);
 
-        init().then(abrirDesdeEnlace);
+        // =====================================================================
+        //  INICIO MÁS RÁPIDO: precarga al pasar el mouse y de la próxima canción
+        // =====================================================================
+        let esperaHover = 0;
+        function precargarRef(x) { if (x && x.cans && x.cans[x.i]) precargarSC(urlDe(x.cans[x.i])); }
+        function refDesdeElemento(el) {
+            const item = el.closest('.song-item:not(.no-disp)');
+            if (item && albumActual) return { alb: albumActual.alb, cans: albumActual.cans, i: +item.dataset.i };
+            const f = el.closest('.ficha[data-id]');
+            if (f) return buscarRef({ id: f.dataset.id, t: f.dataset.t });
+            const card = el.closest('.card[data-id]');
+            if (card && el.closest('.card-play')) {
+                const alb = albumes.find(a => a[0].trim() === card.dataset.id.trim());
+                if (!alb || (reproduciendo && reproduciendo.alb === alb)) return null;
+                const cans = cancionesDe(alb), i = cans.findIndex(c => urlDe(c));
+                return i >= 0 ? { alb, cans, i } : null;
+            }
+            return null;
+        }
+        document.addEventListener('pointerover', e => {
+            clearTimeout(esperaHover);
+            const x = refDesdeElemento(e.target);
+            if (x) esperaHover = setTimeout(() => precargarRef(x), 120);
+        });
+        document.addEventListener('pointerdown', e => precargarRef(refDesdeElemento(e.target)), true);
+
+        // Cuál va a sonar después (sin reproducirla), para tenerla lista
+        function proximaCancion() {
+            if (!reproduciendo) return null;
+            for (const r of cola) { const x = buscarRef(r); if (x) return x; }
+            if (aleatorio) return null;
+            const { alb, cans, i } = reproduciendo;
+            for (let j = i + 1; j < cans.length; j++) if (urlDe(cans[j])) return { alb, cans, i: j };
+            if (modoRepetir === 'album') { for (let j = 0; j <= i; j++) if (urlDe(cans[j])) return { alb, cans, i: j }; return null; }
+            const inicio = albumes.indexOf(alb);
+            for (let k = 1; k <= albumes.length; k++) {
+                const a = albumes[(inicio + k) % albumes.length], cs = cancionesDe(a), j = cs.findIndex(c => urlDe(c));
+                if (j !== -1) return { alb: a, cans: cs, i: j };
+            }
+            return null;
+        }
+        let esperaProxima = 0;
+        const setEstadoBase = setEstado;
+        setEstado = function (sonando) {
+            setEstadoBase(sonando);
+            clearTimeout(esperaProxima);
+            if (sonando) esperaProxima = setTimeout(() => { if (!motor.pausado) precargarRef(proximaCancion()); }, 5000);
+        };
+
+        // =====================================================================
+        //  ÚLTIMA CANCIÓN: se guarda y al volver a entrar aparece lista para seguir
+        // =====================================================================
+        let pendiente = null;   // { alb, cans, i, tiempo } — canción restaurada que todavía no se puso a sonar
+        function guardarUltima() {
+            if (!reproduciendo || pendiente) return;
+            const c = reproduciendo.cans[reproduciendo.i];
+            if (!c) return;
+            guardar('bondiolas_ultima', { id: reproduciendo.alb[0].trim(), t: String(c[1]).trim(), tiempo: Math.floor(motor.tiempo || 0), dur: Math.floor(motor.duracion || 0) || 0 });
+        }
+        const reproducirConGuardado = reproducirCancion;
+        reproducirCancion = function (alb, cans, i) {
+            pendiente = null;
+            reproducirConGuardado(alb, cans, i);
+            guardarUltima();
+        };
+        setInterval(() => { if (!motor.pausado) guardarUltima(); }, 5000);
+        window.addEventListener('pagehide', guardarUltima);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) guardarUltima(); });
+
+        // Muestra la canción en el reproductor y en el panel, sin hacerla sonar
+        function restaurarUltima() {
+            const u = cargar('bondiolas_ultima', null);
+            const x = u && buscarRef(u);
+            if (!x || reproduciendo) return;
+            const { alb, cans, i } = x, c = cans[i];
+            pendiente = { ...x, tiempo: +u.tiempo || 0 };
+            reproduciendo = { alb, cans, i };
+            actualizarTarjetas();
+            $('p-tit').innerText = c[1];
+            $('p-art').innerHTML = artistasHTML(alb[2]);
+            setImg(pImg, limpiar(alb[3], false, 120));
+            cambiarFondo(limpiar(alb[3], false, 200));
+            mostrarInfo(c[1], alb[2], urlDe(c), limpiar(alb[3]), alb, letraDe(c), true);
+            if (u.dur > 0) {
+                const t = Math.min(pendiente.tiempo, u.dur);
+                progressBar.max = u.dur; progressBar.value = t;
+                progressBar.style.setProperty('--progress', (t / u.dur) * 100 + '%');
+                tActual.innerText = formatTime(t); tTotal.innerText = formatTime(u.dur);
+            }
+            pintarCorazones();
+            precargarSC(urlDe(c));   // así el primer play arranca rápido
+        }
+
+        // Al apretar play con la canción restaurada: arranca desde donde la habías dejado
+        function reanudarPendiente() {
+            const p = pendiente;
+            pendiente = null;
+            reproducirConGuardado(p.alb, p.cans, p.i);
+            if (p.tiempo < 3) return;
+            const hasta = Date.now() + 15000;
+            const espera = setInterval(() => {
+                if (Date.now() > hasta || reproduciendo?.cans[reproduciendo.i] !== p.cans[p.i]) return clearInterval(espera);
+                if (motor.duracion > 0) { clearInterval(espera); motor.seek(Math.min(p.tiempo, motor.duracion - 1)); }
+            }, 200);
+        }
+        const togglePlayBase = togglePlay;
+        togglePlay = function () {
+            if (pendiente && !urlSonando) return reanudarPendiente();
+            togglePlayBase();
+        };
+        // Tocar la canción restaurada en la lista también sigue desde donde quedó
+        document.addEventListener('click', e => {
+            const item = e.target.closest('.song-item');
+            if (!pendiente || !item || !albumActual || e.target.closest('.control-btn')) return;
+            if (albumActual.cans[+item.dataset.i] !== pendiente.cans[pendiente.i]) return;
+            e.stopPropagation();
+            reanudarPendiente();
+        }, true);
+
+        // Panel derecho vacío (cuando todavía no sonó nada)
+        function panelVacio() {
+            setImg($('pi-img'), PLACEHOLDER);
+            $('pi-tit').innerText = 'Nada sonando todavía';
+            $('pi-art').innerHTML = '';
+            $('pi-alb-fila').hidden = true;
+            $('pi-nota').hidden = true;
+            $('pi-sc').hidden = true;
+            ponerLetra('Letra', '', 'Elegí una canción para ver su letra.');
+        }
+        panelVacio();
+        // En pantallas grandes el panel queda abierto (salvo que lo hayas cerrado vos)
+        if (window.matchMedia('(min-width: 900px)').matches && cargar('bondiolas_panel', true) !== false) abrirPanel();
+
+        init().then(() => {
+            restaurarUltima();
+            abrirDesdeEnlace();
+        });
     </script>
 </body>
 </html>
