@@ -701,7 +701,19 @@
         .card-play:hover svg { transform: scale(1.1); }
         .card-play:hover svg path { fill: var(--play); }
         @media (max-width: 600px) { .card-play { width: auto; height: auto; } .card-play svg { width: 36px; height: 36px; } }
-                #form-perfil input, #form-perfil textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px; background: #1a1a1a; color: #fff; border: 1px solid #333; border-radius: 6px; }
+                /* ---------- SLOWED + REVERB ---------- */
+        #btn-slowed { position: relative; }
+        #btn-slowed.active { color: var(--play); }
+        #btn-slowed:disabled { opacity: .3; cursor: not-allowed; }
+        #btn-slowed:disabled:hover { color: #fff; }
+        #aviso {
+            position: fixed; left: 50%; bottom: calc(var(--player-h) + 14px); translate: -50% 10px;
+            background: #1e2a22; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .88rem;
+            box-shadow: 0 10px 30px rgba(0,0,0,.5); z-index: 1100; max-width: calc(100vw - 32px); text-align: center;
+            opacity: 0; pointer-events: none; transition: opacity .25s, translate .3s var(--ease);
+        }
+        #aviso.ver { opacity: 1; translate: -50% 0; }
+        #form-perfil input, #form-perfil textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px; background: #1a1a1a; color: #fff; border: 1px solid #333; border-radius: 6px; }
     </style>
 </head>
 <body class="is-paused">
@@ -841,6 +853,9 @@
                 </button>
             </div>
             <div class="p-extra">
+                <button class="control-btn" id="btn-slowed" onclick="toggleSlowed()" title="Slowed + Reverb" aria-pressed="false">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18h14.5a4.5 4.5 0 0 0 4.5-4.5V12"/><path d="M16 18a7 7 0 1 0-7-7c0 2.2 1.8 4 4 4s3-1.3 3-3-1-2.5-2.5-2.5"/><path d="M21 12V6M19 8l2-2 2 2"/></svg>
+                </button>
                 <button class="control-btn" id="btn-panel" onclick="togglePanel()" title="Letra e info">
                     <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M3 5h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14-8h4v2h-2v8.5a2.5 2.5 0 1 1-2-2.45z"/></svg>
                 </button>
@@ -1549,7 +1564,9 @@
             } else {
                 cambiarModo('audio');
                 resetProgreso();
-                audio.src = limpiar(url, true);
+                const srcAudio = limpiar(url, true);
+                if (grafoAudio && admiteCors(srcAudio)) audio.crossOrigin = 'anonymous'; else audio.removeAttribute('crossorigin');
+                audio.src = srcAudio;
                 audio.play().catch(() => {});
             }
 
@@ -2842,6 +2859,127 @@
         panelVacio();
         // En pantallas grandes el panel queda abierto (salvo que lo hayas cerrado vos)
         if (window.matchMedia('(min-width: 900px)').matches && cargar('bondiolas_panel', true) !== false) abrirPanel();
+
+        // =====================================================================
+        //  SLOWED + REVERB (solo canciones de Drive o GitHub: SoundCloud no deja modificar su audio)
+        // =====================================================================
+        const SLOWED = { velocidad: 0.85, reverb: 0.33, seco: 0.85, transicion: 1500 };
+        let slowed = !!cargar('bondiolas_slowed', false);
+        let grafoAudio = null;            // { ctx, seco, humedo } cuando el reverb está armado
+        let driveCors = cargar('bondiolas_drive_cors', null);   // ¿Drive deja leer el audio? (se prueba una vez)
+        const esGithub = u => /github|raw\./i.test(u || '');
+        const esDrive = u => /docs\.google|drive\.google|googleusercontent/i.test(u || '');
+        const admiteCors = u => esGithub(u) || (esDrive(u) && driveCors === true);
+        audio.preservesPitch = audio.mozPreservesPitch = audio.webkitPreservesPitch = false;   // el tono baja junto con la velocidad (como los slowed de verdad)
+
+        let avisoId = 0;
+        function aviso(txt) {
+            let el = $('aviso');
+            if (!el) { el = document.createElement('div'); el.id = 'aviso'; document.body.appendChild(el); }
+            el.textContent = txt;
+            el.classList.add('ver');
+            clearTimeout(avisoId);
+            avisoId = setTimeout(() => el.classList.remove('ver'), 3200);
+        }
+
+        // Cambio de velocidad suave (no de golpe)
+        let rampaId = 0;
+        function rampaVelocidad(destino) {
+            clearInterval(rampaId);
+            audio.defaultPlaybackRate = destino;   // las canciones que vengan después arrancan ya con esta velocidad
+            const ini = audio.playbackRate, t0 = performance.now();
+            rampaId = setInterval(() => {
+                const k = Math.min(1, (performance.now() - t0) / SLOWED.transicion);
+                const e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;   // arranca y termina despacio
+                audio.playbackRate = ini + (destino - ini) * e;
+                if (k >= 1) clearInterval(rampaId);
+            }, 30);
+        }
+        function rampaReverb(encendido) {
+            if (!grafoAudio) return;
+            const t = grafoAudio.ctx.currentTime, tau = SLOWED.transicion / 3000;
+            grafoAudio.humedo.gain.setTargetAtTime(encendido ? SLOWED.reverb : 0, t, tau);
+            grafoAudio.seco.gain.setTargetAtTime(encendido ? SLOWED.seco : 1, t, tau);
+        }
+
+        // "Sala" artificial para el reverb (ruido que se apaga de a poco, en estéreo)
+        function crearSala(ctx, segundos = 2.8, caida = 3) {
+            const n = Math.floor(ctx.sampleRate * segundos), b = ctx.createBuffer(2, n, ctx.sampleRate);
+            for (let c = 0; c < 2; c++) {
+                const d = b.getChannelData(c);
+                for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, caida);
+            }
+            return b;
+        }
+
+        // ¿Se puede armar el reverb sin dejar alguna canción muda? (Drive tiene que permitir leer el audio)
+        async function probarDrive() {
+            if (driveCors !== null) return driveCors;
+            const c = canciones.map(urlDe).find(u => u && !esSoundCloud(u) && !esGithub(u));
+            if (!c) return (driveCors = true);
+            const ctrl = new AbortController();
+            try { await fetch(limpiar(c, true), { mode: 'cors', signal: ctrl.signal }); driveCors = true; }
+            catch (_) { driveCors = false; }
+            ctrl.abort();
+            guardar('bondiolas_drive_cors', driveCors);
+            return driveCors;
+        }
+        async function armarReverb() {
+            if (grafoAudio) return true;
+            if (!(await probarDrive())) return false;
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const fuente = ctx.createMediaElementSource(audio);
+                const seco = ctx.createGain(), humedo = ctx.createGain(), sala = ctx.createConvolver(), filtro = ctx.createBiquadFilter();
+                sala.buffer = crearSala(ctx);
+                filtro.type = 'lowpass'; filtro.frequency.value = 5500;   // reverb más cálido
+                humedo.gain.value = 0;
+                fuente.connect(seco).connect(ctx.destination);
+                fuente.connect(sala).connect(filtro).connect(humedo).connect(ctx.destination);
+                grafoAudio = { ctx, seco, humedo };
+                // la canción actual se vuelve a pedir "con permiso" para que el reverb la pueda procesar
+                if (modo === 'audio' && audio.src && !audio.crossOrigin) {
+                    const t = audio.currentTime, sonaba = !audio.paused, src = audio.src;
+                    audio.crossOrigin = 'anonymous';
+                    audio.src = src;
+                    if (sonaba) audio.play().catch(() => {});
+                    if (t > 0.5) seekAudio(t);
+                }
+                return true;
+            } catch (e) { console.warn('[Bondiolas] No se pudo armar el reverb', e); return false; }
+        }
+
+        async function aplicarSlowed(avisar) {
+            if (slowed && modo === 'audio' && audio.src) {
+                const ok = await armarReverb();
+                if (grafoAudio && grafoAudio.ctx.state === 'suspended') grafoAudio.ctx.resume().catch(() => {});
+                if (!ok && avisar) aviso('Slowed activado. El reverb no está disponible para esta canción (Google Drive no deja procesar el audio).');
+            }
+            rampaVelocidad(slowed ? SLOWED.velocidad : 1);
+            rampaReverb(slowed);
+            pintarSlowed();
+        }
+        function pintarSlowed() {
+            const b = $('btn-slowed'), enSC = modo === 'sc' && !!urlSonando;
+            b.disabled = enSC;
+            b.classList.toggle('active', slowed && !enSC);
+            b.setAttribute('aria-pressed', String(slowed));
+            b.title = enSC ? 'Slowed + Reverb no funciona en canciones de SoundCloud' : 'Slowed + Reverb: ' + (slowed ? 'activado' : 'desactivado');
+        }
+        function toggleSlowed() {
+            if (modo === 'sc' && urlSonando) { aviso('Slowed + Reverb no funciona en canciones de SoundCloud.'); return; }
+            slowed = !slowed;
+            guardar('bondiolas_slowed', slowed);
+            aplicarSlowed(true);
+        }
+        // Al cambiar de canción se mantiene el efecto (y el botón se apaga si la canción es de SoundCloud)
+        const sonarSinSlowed = sonar;
+        sonar = function (...args) {
+            sonarSinSlowed(...args);
+            if (slowed && modo === 'audio') aplicarSlowed(false); else pintarSlowed();
+        };
+        audio.addEventListener('loadedmetadata', () => { audio.playbackRate = slowed ? SLOWED.velocidad : 1; });
+        pintarSlowed();
 
         init().then(() => {
             restaurarUltima();
